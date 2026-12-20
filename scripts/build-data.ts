@@ -102,7 +102,7 @@ async function main() {
     type: 'FeatureCollection',
     features: codes.map((code) => ({ type: 'Feature', id: code, properties: {}, geometry: byCode.get(code)!.geometry })),
   };
-  let topo = presimplify(topology({ countries: fc }, 1e5));
+  const topo = presimplify(topology({ countries: fc }, 1e5) as any);
   let q = 0.2;
   let text = '';
   for (;;) {
