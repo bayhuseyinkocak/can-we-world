@@ -5,7 +5,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { geoCentroid } from 'd3-geo';
+import { geoArea, geoCentroid } from 'd3-geo';
 import { topology } from 'topojson-server';
 import { presimplify, quantile, simplify } from 'topojson-simplify';
 import type { Continent, CountryMeta, Strength } from '../src/types';
@@ -16,6 +16,7 @@ const NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/maste
 const CACHE = resolve('.cache');
 const OUT = resolve('public/data');
 const MAX_TOPO_BYTES = 1.5 * 1024 * 1024;
+const TINY_KM2 = 2500;
 
 type Feature = GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon, Record<string, any>>;
 
@@ -102,7 +103,17 @@ async function main() {
     type: 'FeatureCollection',
     features: codes.map((code) => ({ type: 'Feature', id: code, properties: {}, geometry: byCode.get(code)!.geometry })),
   };
-  const topo = presimplify(topology({ countries: fc }, 1e5) as any);
+  const topo = presimplify(topology({ countries: fc }, 1e6) as any);
+  // Tiny states (Vatican, Monaco, …) would collapse to a point: give their arcs infinite weight so simplify keeps them.
+  const arcsOf = (g: any): number[] => (g.type === 'Polygon' ? g.arcs.flat() : g.arcs.flat(2)).map((i: number) => (i < 0 ? ~i : i));
+  const protectedCodes: string[] = [];
+  for (const g of (topo.objects.countries as any).geometries) {
+    if (geoArea(byCode.get(g.id)!) * 6371 * 6371 < TINY_KM2) {
+      protectedCodes.push(g.id);
+      for (const a of arcsOf(g)) for (const pt of topo.arcs[a]) (pt as number[])[2] = Infinity;
+    }
+  }
+  console.log(`protected from simplification: ${protectedCodes.join(' ')}`);
   let q = 0.2;
   let text = '';
   for (;;) {

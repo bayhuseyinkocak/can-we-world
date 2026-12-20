@@ -10,6 +10,9 @@ export const TARGET_SECONDS = 45;
 export const MAX_TICKS = 1200;
 export const CELL_MIN = 1500;
 export const CELL_MAX = 3000;
+/** H3 resolutions step ×7 in area, so the band above is a target: pick the resolution closest to its geometric mean, never above the hard cap. */
+export const CELL_TARGET = Math.sqrt(CELL_MIN * CELL_MAX);
+export const CELL_HARD_MAX = 6000;
 export const SMALL_MIN_CELLS = 30;
 export const THEATER_RATIO = 50;
 export const THEATER_FACTOR = 20;

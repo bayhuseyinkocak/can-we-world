@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { Topology } from 'topojson-specification';
 import { feature } from 'topojson-client';
+import { geoArea } from 'd3-geo';
 import type { CountryMeta, Strength } from '../src/types';
 
 const read = (p: string) => JSON.parse(readFileSync(resolve('public/data', p), 'utf8'));
@@ -54,6 +55,13 @@ describe('generated data', () => {
         expect(Math.max(...lons) - Math.min(...lons), String(f.id)).toBeLessThanOrEqual(180);
       }
     }
+  });
+
+  test('no country collapses to zero area (tiny states survive simplification)', () => {
+    const fc = feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection;
+    for (const f of fc.features) expect(geoArea(f), String(f.id)).toBeGreaterThan(0);
+    const va = fc.features.find((f) => f.id === 'va')!;
+    expect(geoArea(va) * 6371 * 6371).toBeGreaterThan(0.2);
   });
 
   test('195 flag svgs', () => {
