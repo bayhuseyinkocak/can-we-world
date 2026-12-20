@@ -43,6 +43,8 @@ export const en = {
   recCancel: 'Cancel',
   recUnsupported: 'This browser cannot record video',
   recSaved: 'Video saved',
+  warError: 'Could not prepare this war. Try another pair.',
+  recShareSave: 'Share / save video',
   recShared: 'Video shared',
 };
 export type Dict = typeof en;

@@ -105,6 +105,9 @@ describe('recording from the war screen', () => {
     expect(rec.frame).toHaveBeenCalled();
     expect(rec.stop).toHaveBeenCalled();
     expect(fixed).toEqual([{ w: 1920, h: 1080 }, null]);
+    expect(delivered).not.toHaveBeenCalled();
+    el.querySelector<HTMLButtonElement>('.rec-share')!.click();
+    await new Promise((r) => setTimeout(r, 0));
     expect(delivered).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^can-we-world_tr-vs-gr_\d{8}\.(mp4|webm)$/));
     expect(war.phase()).toBe('result');
   });

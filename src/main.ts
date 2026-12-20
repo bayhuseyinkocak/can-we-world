@@ -2,7 +2,7 @@ import './ui/styles.css';
 import { loadData } from './data/load';
 import { Globe } from './globe/globe';
 import { buildPickIndex, countryAt } from './globe/pick';
-import { WorldTexture } from './globe/worldTexture';
+import { pickTextureSize, WorldTexture } from './globe/worldTexture';
 import { getLang } from './i18n/i18n';
 import { loadVisited, onVisitedChange, toggleVisited } from './store/visited';
 import { mountShell } from './ui/shell';
@@ -18,7 +18,7 @@ async function start() {
   const data = await loadData();
   let visited = await loadVisited();
   const globe = new Globe(document.getElementById('globe') as HTMLCanvasElement);
-  const tex = new WorldTexture(globe.maxTextureSize >= 8192 ? 8192 : 4096, data.features);
+  const tex = new WorldTexture(pickTextureSize(globe.maxTextureSize, matchMedia('(pointer: coarse)').matches), data.features);
   await tex.redrawAll(visited);
   globe.setTexture(tex);
   const index = buildPickIndex(data.features, tex.tinyMarkers());

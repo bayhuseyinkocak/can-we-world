@@ -66,15 +66,16 @@ export function createRecorder(source: HTMLCanvasElement): Recorder | null {
   };
 }
 
-/** Opens the share sheet with the video when the browser can share files, otherwise downloads it. */
-export async function deliver(blob: Blob, filename: string, nav: Navigator = navigator): Promise<'shared' | 'downloaded'> {
+/** Opens the share sheet with the video when the browser can share files, otherwise downloads it. Must run inside a tap (Chrome needs user activation for share). */
+export async function deliver(blob: Blob, filename: string, nav: Navigator = navigator): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const file = new File([blob], filename, { type: blob.type });
   if (nav.canShare?.({ files: [file] })) {
     try {
       await nav.share({ files: [file] });
       return 'shared';
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return 'shared';
+      // The user closed the share sheet: keep the video so they can try again.
+      if ((e as Error).name === 'AbortError') return 'cancelled';
     }
   }
   const url = URL.createObjectURL(blob);

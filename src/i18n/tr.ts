@@ -44,5 +44,7 @@ export const tr: Dict = {
   recCancel: 'İptal',
   recUnsupported: 'Bu tarayıcı video kaydını desteklemiyor',
   recSaved: 'Video kaydedildi',
+  warError: 'Bu savaş hazırlanamadı. Başka bir ikili dene.',
+  recShareSave: 'Videoyu paylaş / kaydet',
   recShared: 'Video paylaşıldı',
 };

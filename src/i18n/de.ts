@@ -44,5 +44,7 @@ export const de: Dict = {
   recCancel: 'Abbrechen',
   recUnsupported: 'Dieser Browser kann kein Video aufnehmen',
   recSaved: 'Video gespeichert',
+  warError: 'Dieser Krieg konnte nicht vorbereitet werden. Versuche ein anderes Paar.',
+  recShareSave: 'Video teilen / speichern',
   recShared: 'Video geteilt',
 };

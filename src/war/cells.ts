@@ -1,4 +1,4 @@
-import { geoArea, geoBounds, geoCentroid, geoCircle, geoContains } from 'd3-geo';
+import { geoArea, geoBounds, geoCentroid } from 'd3-geo';
 import { cellToLatLng, getHexagonAreaAvg, gridDisk, latLngToCell, polygonToCells, UNITS } from 'h3-js';
 import type { CountryFeature } from '../data/load';
 import type { LonLat } from '../types';
@@ -66,37 +66,22 @@ function countryCells(f: CountryFeature, res: number): string[] {
   return [...out];
 }
 
-/** The `budget` cells of `big` nearest to `small`, grown from big's closest point. */
+/**
+ * The `budget` cells of `big` nearest to `small`. Big's polygons are taken nearest-first until they hold enough
+ * cells, so a far, huge mainland is only hexed when the nearer islands are too small (e.g. Kiribati vs USA → Hawaii, then mainland).
+ */
 function theaterCells(big: CountryFeature, small: CountryFeature, res: number, budget: number): string[] {
   const target = toVec(geoCentroid(small) as LonLat);
-  let nearest: LonLat = [0, 0];
-  let best = Infinity;
-  for (const p of polysOf(big)) for (const q of p[0]) {
-    const d = dist(toVec(q as LonLat), target);
-    if (d < best) { best = d; nearest = q as LonLat; }
+  const polys = polysOf(big)
+    .map((p) => ({ p, d: Math.min(...p[0].map((q) => dist(toVec(q as LonLat), target))) }))
+    .sort((a, b) => a.d - b.d);
+  const found = new Set<string>();
+  for (const { p } of polys) {
+    for (const c of safeCells(p, res)) found.add(c);
+    if (found.size >= budget) break;
   }
-  const hexKm2 = getHexagonAreaAvg(res, UNITS.km2);
-  const sv = toVec(nearest);
-  const d = (c: string) => Math.min(dist(toVec(center(c)), target), dist(toVec(center(c)), sv));
-  let radiusKm = Math.sqrt((budget * hexKm2) / Math.PI) * 1.5;
-  const chosen: string[] = [];
-  const tested = new Set<string>();
-  for (let i = 0; i < 12 && chosen.length < budget; i++) {
-    const circle = geoCircle().center(nearest).radius((radiusKm / EARTH_R_KM) * (180 / Math.PI)).precision(3)();
-    // Nearest candidates first; the costly land test runs only until the budget is filled.
-    const candidates = polygonToCells(circle.coordinates, res, true)
-      .filter((c) => !tested.has(c))
-      .map((c) => ({ c, d: d(c) }))
-      .sort((a, b) => a.d - b.d || (a.c < b.c ? -1 : 1));
-    for (const { c } of candidates) {
-      if (chosen.length >= budget) break;
-      tested.add(c);
-      if (geoContains(big, center(c))) chosen.push(c);
-    }
-    radiusKm *= 2;
-  }
-  return chosen
-    .map((c) => ({ c, d: d(c) }))
+  return [...found]
+    .map((c) => ({ c, d: dist(toVec(center(c)), target) }))
     .sort((a, b) => a.d - b.d || (a.c < b.c ? -1 : 1))
     .slice(0, budget)
     .map((x) => x.c);

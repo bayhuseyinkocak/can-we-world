@@ -37,7 +37,7 @@ export interface WarDeps {
   loadFlag: (code: string) => Promise<HTMLImageElement | null>;
   /** Starts a recorder for the globe canvas; null when the browser cannot record video. */
   startRecording: () => Recorder | null;
-  deliver: (blob: Blob, filename: string) => Promise<'shared' | 'downloaded'>;
+  deliver: (blob: Blob, filename: string) => Promise<'shared' | 'downloaded' | 'cancelled'>;
 }
 
 const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -66,6 +66,9 @@ export function mountWarScreen(deps: WarDeps) {
   let rec: Recorder | null = null;
   let recTotalS = 1;
   let notice = '';
+  /** Bumped by stop(): an async start() that resumes with an old value gives up. */
+  let run = 0;
+  let video: { blob: Blob; name: string } | null = null;
 
   deps.globe.onTap((ll) => {
     if (!el?.isConnected || phase !== 'select' || !ll) return;
@@ -88,27 +91,37 @@ export function mountWarScreen(deps: WarDeps) {
   async function prepare() {
     if (!ready() || prepared?.key === pairKey() || preparing) return;
     preparing = true;
+    notice = '';
     render();
     await yieldUi();
     const [a, b] = slots as [string, string];
-    const bf = deps.build(a, b);
-    const pA = pairShare(deps.strength[a], deps.strength[b], max);
-    const chance = deps.estimate(bf, pA);
-    preparing = false;
-    if (`${a}|${b}` === pairKey()) prepared = { key: pairKey(), bf, pA, chance };
+    try {
+      const bf = deps.build(a, b);
+      const pA = pairShare(deps.strength[a], deps.strength[b], max);
+      const chance = deps.estimate(bf, pA);
+      if (`${a}|${b}` === pairKey()) prepared = { key: pairKey(), bf, pA, chance };
+    } catch (e) {
+      console.error(e);
+      if (`${a}|${b}` === pairKey()) notice = t('warError');
+    } finally {
+      preparing = false;
+    }
     render();
-    void prepare();
+    if (!notice) void prepare();
   }
 
   async function start(reuseSeed = false, recorder: Recorder | null = null) {
     if (!prepared || !ready()) return;
+    const my = ++run;
     rec = recorder;
+    video = null;
     phase = rec ? 'recording' : 'loading';
     notice = '';
     render();
     if (!reuseSeed) seed = Date.now() >>> 0;
     const [a, b] = slots as [string, string];
     flags = (await Promise.all([deps.loadFlag(a), deps.loadFlag(b)])) as [HTMLImageElement | null, HTMLImageElement | null];
+    if (my !== run) return;
     overlay?.detach();
     overlay = deps.createOverlay(prepared.bf, flags);
     sim = createSim(prepared.bf, prepared.pA, seed);
@@ -118,6 +131,7 @@ export function mountWarScreen(deps: WarDeps) {
     camT = 0;
     paused = false;
     await deps.globe.fitBox(prepared.bf.box);
+    if (my !== run) return;
     if (!rec) phase = 'fight';
     render();
     offFrame?.();
@@ -156,9 +170,20 @@ export function mountWarScreen(deps: WarDeps) {
     const [a, b] = slots as [string, string];
     endRecording();
     render();
-    const blob = await r.stop();
-    const how = await deps.deliver(blob, videoFileName(a, b, new Date(), r.ext));
-    notice = t(how === 'shared' ? 'recShared' : 'recSaved');
+    try {
+      video = { blob: await r.stop(), name: videoFileName(a, b, new Date(), r.ext) };
+    } catch (e) {
+      console.error(e);
+      notice = t('recUnsupported');
+    }
+    render();
+  }
+
+  /** Runs inside the Share button's tap, so Chrome allows the share sheet. */
+  async function shareVideo() {
+    if (!video) return;
+    const how = await deps.deliver(video.blob, video.name);
+    if (how !== 'cancelled') notice = t(how === 'shared' ? 'recShared' : 'recSaved');
     render();
   }
 
@@ -252,6 +277,7 @@ export function mountWarScreen(deps: WarDeps) {
   }
 
   function stop() {
+    run++;
     if (rec) {
       rec.cancel();
       endRecording();
@@ -320,6 +346,7 @@ export function mountWarScreen(deps: WarDeps) {
       input,
       results,
       same ? h('p', { class: 'war-warn' }, t('warSameCountry')) : '',
+      notice ? h('p', { class: 'war-notice' }, notice) : '',
       startBtn,
     );
   }
@@ -349,7 +376,9 @@ export function mountWarScreen(deps: WarDeps) {
       phase = 'select';
       render();
     });
-    root.replaceChildren(h('div', { class: 'war-controls' }, recBtn, replay, again), notice ? h('p', { class: 'war-notice' }, notice) : '');
+    const share = video ? h('button', { class: 'rec-share primary', type: 'button' }, t('recShareSave')) : '';
+    if (share) share.addEventListener('click', () => void shareVideo());
+    root.replaceChildren(h('div', { class: 'war-controls' }, share || recBtn, replay, again), notice ? h('p', { class: 'war-notice' }, notice) : '');
   }
 
   function renderRecording(root: HTMLElement) {

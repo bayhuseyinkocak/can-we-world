@@ -4,6 +4,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { LonLat } from '../types';
 import { lonLatToVec3, uvToLonLat } from './pick';
+import { CameraTween } from './tween';
 import type { WorldTexture } from './worldTexture';
 
 export const MIN_DIST = 1.15;
@@ -22,7 +23,7 @@ export class Globe {
   private tapListeners = new Set<(lonLat: LonLat | null) => void>();
   private frameListeners = new Set<(dt: number) => void>();
   private afterListeners = new Set<() => void>();
-  private anim: { from: Vector3; to: Vector3; fromD: number; toD: number; t0: number; ms: number; done: () => void } | null = null;
+  private anim = new CameraTween<{ from: Vector3; to: Vector3; fromD: number; toD: number; t0: number; ms: number }>();
   private last = performance.now();
   private fixedSize: { w: number; h: number } | null = null;
 
@@ -44,7 +45,7 @@ export class Globe {
     this.controls.minDistance = MIN_DIST;
     this.controls.maxDistance = MAX_DIST;
     this.controls.zoomSpeed = 0.8;
-    this.controls.addEventListener('start', () => (this.anim = null));
+    this.controls.addEventListener('start', () => this.anim.cancel());
 
     this.setupTap();
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -82,10 +83,8 @@ export class Globe {
 
   /** Animates the camera to look at lonLat from the given distance. */
   flyTo(lonLat: LonLat, distance: number, ms = 1200): Promise<void> {
-    return new Promise((done) => {
-      const fromD = this.camera.position.length();
-      this.anim = { from: this.camera.position.clone().normalize(), to: lonLatToVec3(lonLat), fromD, toD: distance, t0: performance.now(), ms, done };
-    });
+    const fromD = this.camera.position.length();
+    return this.anim.start({ from: this.camera.position.clone().normalize(), to: lonLatToVec3(lonLat), fromD, toD: distance, t0: performance.now(), ms });
   }
 
   /** Frames a lon/lat box (west may exceed east across the antimeridian). */
@@ -124,18 +123,15 @@ export class Globe {
   private frame(t: number) {
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
-    if (this.anim) {
-      const a = this.anim;
+    if (this.anim.current) {
+      const a = this.anim.current;
       const k = Math.min(1, (performance.now() - a.t0) / a.ms);
       const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
       const dir = a.from.clone().lerp(a.to, e).normalize();
       if (dir.lengthSq() < 1e-6) dir.copy(a.to);
       this.camera.position.copy(dir.multiplyScalar(a.fromD + (a.toD - a.fromD) * e));
       this.camera.lookAt(0, 0, 0);
-      if (k >= 1) {
-        this.anim = null;
-        a.done();
-      }
+      if (k >= 1) this.anim.finish();
     }
     const d = this.camera.position.length();
     this.controls.rotateSpeed = Math.max(0.08, (d - 1) * 0.5);

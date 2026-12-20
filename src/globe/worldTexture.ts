@@ -6,6 +6,11 @@ import { getFlag } from './flags';
 import { coverFit, isTiny, lonLatBoxToPx, makeProjection, type Rect } from './project';
 
 export const FLAG_STRETCH = 2.5;
+
+/** 8192 px only on desktop-class GPUs: on tablets it costs ~300 MB and re-uploads 32 Mpx on every tap. */
+export function pickTextureSize(maxTextureSize: number, touchDevice: boolean): 4096 | 8192 {
+  return !touchDevice && maxTextureSize >= 8192 ? 8192 : 4096;
+}
 export const COLORS = { ocean: '#0b1e33', land: '#2a3440', border: 'rgba(255,255,255,0.35)', tinyVisited: '#f5b942' };
 
 interface Piece { geo: GeoJSON.Polygon; rect: Rect; wraps: boolean }
