@@ -5,6 +5,8 @@ export const VIDEO_H = 1080;
 const FPS = 30;
 const BITRATE = 6_000_000;
 const MIMES = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+const MIMES_AUDIO = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/webm;codecs=vp9,opus', ...MIMES];
+const AUDIO_BITRATE = 128_000;
 
 export interface Recorder {
   /** The 1920×1080 canvas being recorded (also shown on screen while recording). */
@@ -16,8 +18,8 @@ export interface Recorder {
   cancel(): void;
 }
 
-export function pickMime(isSupported: (t: string) => boolean): { mime: string; ext: 'mp4' | 'webm' } | null {
-  for (const mime of MIMES) if (isSupported(mime)) return { mime, ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm' };
+export function pickMime(isSupported: (t: string) => boolean, withAudio = false): { mime: string; ext: 'mp4' | 'webm' } | null {
+  for (const mime of withAudio ? MIMES_AUDIO : MIMES) if (isSupported(mime)) return { mime, ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm' };
   return null;
 }
 
@@ -26,10 +28,11 @@ export function videoFileName(a: string, b: string, date: Date, ext: string): st
   return `can-we-world_${a}-vs-${b}_${d}.${ext}`;
 }
 
-/** Records the globe canvas plus HUD into a fixed-size video. Null when this browser cannot record. */
-export function createRecorder(source: HTMLCanvasElement): Recorder | null {
+/** Records the globe canvas plus HUD (and the war sound, when given) into a fixed-size video. Null when this browser cannot record. */
+export function createRecorder(source: HTMLCanvasElement, audio: MediaStream | null = null): Recorder | null {
   if (typeof MediaRecorder === 'undefined') return null;
-  const picked = pickMime((t) => MediaRecorder.isTypeSupported(t));
+  const audioTracks = audio?.getAudioTracks() ?? [];
+  const picked = pickMime((t) => MediaRecorder.isTypeSupported(t), audioTracks.length > 0);
   if (!picked) return null;
   const canvas = document.createElement('canvas');
   canvas.width = VIDEO_W;
@@ -38,11 +41,13 @@ export function createRecorder(source: HTMLCanvasElement): Recorder | null {
   ctx.fillStyle = '#06121f';
   ctx.fillRect(0, 0, VIDEO_W, VIDEO_H);
   const stream = canvas.captureStream(FPS);
-  const rec = new MediaRecorder(stream, { mimeType: picked.mime, videoBitsPerSecond: BITRATE });
+  for (const t of audioTracks) stream.addTrack(t);
+  const rec = new MediaRecorder(stream, { mimeType: picked.mime, videoBitsPerSecond: BITRATE, audioBitsPerSecond: AUDIO_BITRATE });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   rec.start(1000);
-  const end = () => stream.getTracks().forEach((t) => t.stop());
+  // Stop only the canvas track: the audio track belongs to the sound engine and is reused next time.
+  const end = () => stream.getTracks().forEach((t) => t.kind === 'video' && t.stop());
   return {
     canvas,
     ext: picked.ext,

@@ -1,3 +1,4 @@
+import { fakeSound } from './helpers/fakeSound';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { setLang } from '../src/i18n/i18n';
@@ -79,6 +80,7 @@ describe('recording from the war screen', () => {
       loadFlag: () => Promise.resolve(null),
       startRecording: () => rec,
       deliver: delivered,
+      sound: fakeSound(),
     };
     const war = mountWarScreen(deps);
     war.mount(el);
@@ -110,5 +112,36 @@ describe('recording from the war screen', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(delivered).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^can-we-world_tr-vs-gr_\d{8}\.(mp4|webm)$/));
     expect(war.phase()).toBe('result');
+  });
+});
+
+describe('recording with sound', () => {
+  test('pickMime prefers audio codecs when there is sound', () => {
+    expect(pickMime(() => true, true)).toEqual({ mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', ext: 'mp4' });
+    expect(pickMime((t) => t.startsWith('video/webm'), true)).toEqual({ mime: 'video/webm;codecs=vp9,opus', ext: 'webm' });
+  });
+
+  test('createRecorder adds the audio tracks to the recorded stream', async () => {
+    const { createRecorder } = await import('../src/record/recorder');
+    const added: unknown[] = [];
+    const canvasStream = { addTrack: (t: unknown) => added.push(t), getTracks: () => [] };
+    const proto = HTMLCanvasElement.prototype as any;
+    proto.captureStream = () => canvasStream;
+    proto.getContext = () => ({ fillRect() {}, drawImage() {}, set fillStyle(_v: string) {} });
+    let recorded: unknown = null;
+    class FakeRecorder {
+      static isTypeSupported = () => true;
+      state = 'recording';
+      constructor(s: unknown, public opts: { mimeType: string }) { recorded = s; }
+      start() {}
+      stop() {}
+    }
+    vi.stubGlobal('MediaRecorder', FakeRecorder);
+    const track = { kind: 'audio' };
+    const r = createRecorder(document.createElement('canvas'), { getAudioTracks: () => [track] } as unknown as MediaStream);
+    expect(r).not.toBeNull();
+    expect(recorded).toBe(canvasStream);
+    expect(added).toEqual([track]);
+    vi.unstubAllGlobals();
   });
 });
