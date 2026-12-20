@@ -27,6 +27,20 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,json,png,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // Anthem catalog is fetched fresh when online; clips are kept once played (not precached: ~30 MB in total).
+        globIgnores: ['**/data/anthems.json'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.endsWith('/data/anthems.json'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'anthem-catalog' },
+          },
+          {
+            urlPattern: ({ url }) => /\/anthems\/[a-z]{2}\.m4a$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'anthems', expiration: { maxEntries: 200 }, cacheableResponse: { statuses: [0, 200] } },
+          },
+        ],
       },
     }),
   ],

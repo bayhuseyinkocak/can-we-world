@@ -20,3 +20,12 @@ describe.skipIf(!existsSync('dist/manifest.webmanifest'))('built PWA', () => {
     expect((sw.match(/flags\/[a-z]{2}\.svg/g) ?? []).length).toBe(195);
   });
 });
+
+describe.skipIf(!existsSync('dist/sw.js'))('anthem caching', () => {
+  test('anthems are cached at runtime, never precached', () => {
+    const sw = readFileSync('dist/sw.js', 'utf8');
+    expect(sw).toContain('"anthems"');
+    expect(sw).not.toMatch(/url:"anthems\/[a-z]{2}\.m4a"/);
+    expect(sw).toMatch(/anthems\\?\.json|data\\\/anthems/);
+  });
+});
