@@ -1,0 +1,309 @@
+import type { WarSound } from '../audio/warSound';
+import { countryName, t } from '../i18n/i18n';
+import { searchCountries } from '../i18n/normalize';
+import { CONTINENTS, type Continent, type CountryMeta, type Strength } from '../types';
+import { flagUrl, h } from '../ui/dom';
+import type { Battlefield } from '../war/cells';
+import type { PlayerEvent, WarPlayer } from '../war/player';
+import { pairShare, worldMax } from '../war/strength';
+import type { WarDeps } from '../war/warScreen';
+import { drawBracket, nextMatch, roundKey, type Size, type Tournament } from './bracket';
+import { renderBracket, revealOrder } from './bracketView';
+import { continentsWithAtLeast, fillRandom, pickContinent, pickRandom, pickStrongest } from './pick';
+import { resolveQuickRounds } from './quick';
+import { loadTournament, saveTournament } from './store';
+
+export interface TournamentDeps {
+  countries: CountryMeta[];
+  byCode: Map<string, CountryMeta>;
+  strength: Record<string, Strength>;
+  build: (a: string, b: string) => Battlefield;
+  player: (onEvent: (e: PlayerEvent) => void) => WarPlayer;
+  sound: WarSound;
+  deliver: WarDeps['deliver'];
+  loadFlag: WarDeps['loadFlag'];
+  storage?: Storage;
+  rng?: () => number;
+  yieldUi?: () => Promise<void>;
+  /** Milliseconds between two revealed quick matches. */
+  revealMs?: number;
+  confirm?: (msg: string) => boolean;
+}
+
+export type TPhase = 'setup' | 'draw' | 'preparing' | 'bracket' | 'watch' | 'result' | 'recording';
+type Source = 'manual' | 'random' | 'continent' | 'strongest';
+
+const MAX_CACHED = 3;
+const defaultYield = () => new Promise<void>((r) => setTimeout(r, 0));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export function mountTournamentScreen(deps: TournamentDeps) {
+  const storage = deps.storage ?? localStorage;
+  const rng = deps.rng ?? Math.random;
+  const yieldUi = deps.yieldUi ?? defaultYield;
+  const revealMs = deps.revealMs ?? 600;
+  const max = worldMax(deps.strength);
+  const validCodes = new Set(deps.countries.map((c) => c.code));
+  const name = (code: string) => countryName(deps.byCode.get(code)!);
+  const pA = (a: string, b: string) => pairShare(deps.strength[a], deps.strength[b], max);
+
+  let el: HTMLElement | null = null;
+  let tour: Tournament | null = loadTournament(validCodes, storage);
+  let phase: TPhase = tour ? 'bracket' : 'setup';
+  let size: Size = 16;
+  let source: Source | null = null;
+  let continent: Continent = 'Europe';
+  let chosen: string[] = [];
+  let query = '';
+  let progress: [number, number] = [0, 0];
+  let hidden = new Set<string>();
+  let notice = '';
+  /** Bumped when the screen is left or a new step starts: an async step that resumes with an old value gives up. */
+  let run = 0;
+  const fields = new Map<string, Battlefield>();
+
+  function battlefield(a: string, b: string): Battlefield {
+    const key = `${a}|${b}`;
+    let bf = fields.get(key);
+    if (!bf) {
+      bf = deps.build(a, b);
+      fields.set(key, bf);
+      while (fields.size > MAX_CACHED) fields.delete(fields.keys().next().value!);
+    }
+    return bf;
+  }
+
+  /** Builds the next watched pair's battlefield ahead of time (failures surface when the match starts). */
+  async function prebuildNext() {
+    const my = run;
+    const next = tour && nextMatch(tour);
+    if (!next) return;
+    await yieldUi();
+    if (my !== run) return;
+    const { a, b } = tour!.rounds[next.r][next.m];
+    try {
+      battlefield(a!, b!);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  // ---------- setup ----------
+  function fill(src: Source) {
+    source = src;
+    if (src === 'random') chosen = pickRandom(deps.countries, size, rng);
+    else if (src === 'strongest') chosen = pickStrongest(deps.countries, deps.strength, size);
+    else if (src === 'continent') {
+      const ok = continentsWithAtLeast(deps.countries, size);
+      if (!ok.includes(continent)) continent = ok[0];
+      chosen = pickContinent(deps.countries, continent, size, rng) ?? [];
+    } else chosen = chosen.slice(0, size);
+    render();
+  }
+
+  function draw() {
+    if (chosen.length !== size) return;
+    tour = drawBracket(chosen, rng);
+    phase = 'draw';
+    render();
+  }
+
+  async function confirmDraw() {
+    if (phase !== 'draw' || !tour) return;
+    const my = ++run;
+    phase = 'preparing';
+    progress = [0, 0];
+    render();
+    const done = await resolveQuickRounds(
+      tour,
+      { build: battlefield, pA, yieldUi },
+      (n, total) => {
+        progress = [n, total];
+        const bar = el?.querySelector('.t-progress');
+        if (bar) bar.textContent = t('tPreparing', { n, total });
+      },
+      () => my !== run,
+    );
+    if (!done || my !== run) return;
+    tour = done;
+    saveTournament(tour, storage);
+    await prebuildNext();
+    if (my !== run) return;
+    phase = 'bracket';
+    void reveal(my);
+  }
+
+  async function reveal(my: number) {
+    const order = revealOrder(tour!);
+    hidden = revealMs > 0 ? new Set(order) : new Set();
+    render();
+    for (const key of order) {
+      if (!hidden.size) break;
+      await sleep(revealMs);
+      if (my !== run) return;
+      hidden.delete(key);
+      render();
+    }
+  }
+
+  // ---------- rendering ----------
+  function renderSetup(root: HTMLElement) {
+    const sizes = h('div', { class: 't-sizes seg' },
+      h('span', { class: 'muted' }, t('tSize')),
+      ...([8, 16] as const).map((n) => {
+        const b = h('button', { class: `t-size${size === n ? ' active' : ''}`, type: 'button', 'data-n': String(n) }, String(n));
+        b.addEventListener('click', () => {
+          size = n;
+          if (source && source !== 'manual') fill(source);
+          else fill('manual');
+          if (!source || source === 'manual') source = chosen.length ? 'manual' : source;
+        });
+        return b;
+      }));
+    const srcs = h('div', { class: 't-sources seg' },
+      ...(['manual', 'random', 'continent', 'strongest'] as const).map((s) => {
+        const label = s === 'manual' ? t('tSrcManual') : s === 'random' ? t('tSrcRandom') : s === 'continent' ? t('tSrcContinent') : t('tSrcStrongest', { n: size });
+        const b = h('button', { class: `t-src${source === s ? ' active' : ''}`, type: 'button', 'data-src': s }, label);
+        b.addEventListener('click', () => {
+          if (s === 'manual') chosen = [];
+          fill(s);
+        });
+        return b;
+      }));
+    const extra: (Node | string)[] = [];
+    if (source === 'continent') {
+      const ok = new Set(continentsWithAtLeast(deps.countries, size));
+      const sel = h('select', { class: 't-continent' },
+        ...CONTINENTS.map((c) => {
+          const o = h('option', { value: c }, t(`continent${c.replace(' ', '')}` as 'continentEurope'));
+          o.disabled = !ok.has(c);
+          o.selected = c === continent;
+          return o;
+        }));
+      sel.addEventListener('change', () => {
+        continent = sel.value as Continent;
+        fill('continent');
+      });
+      extra.push(sel);
+    }
+    if (source === 'manual') {
+      const input = h('input', { class: 't-search list-search', type: 'search', placeholder: t('searchPlaceholder'), autocomplete: 'off' });
+      input.value = query;
+      const results = h('div', { class: 'war-results' });
+      const drawResults = () => {
+        const found = query.trim() ? searchCountries(query, deps.countries).filter((c) => !chosen.includes(c.code)).slice(0, 6) : [];
+        results.replaceChildren(...found.map((c) => h('button', { class: 'war-result list-row', type: 'button', 'data-code': c.code }, h('img', { src: flagUrl(c.code), alt: '' }), h('span', { class: 'list-name' }, countryName(c)))));
+      };
+      input.addEventListener('input', () => {
+        query = input.value;
+        drawResults();
+      });
+      results.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('.war-result');
+        if (!b?.dataset.code || chosen.length >= size) return;
+        chosen = [...chosen, b.dataset.code];
+        query = '';
+        render();
+        el?.querySelector<HTMLInputElement>('.t-search')?.focus();
+      });
+      drawResults();
+      const fillBtn = h('button', { class: 't-fill', type: 'button' }, t('tFillRandom'));
+      fillBtn.disabled = chosen.length >= size;
+      fillBtn.addEventListener('click', () => {
+        chosen = fillRandom(chosen, deps.countries, size, rng);
+        render();
+      });
+      extra.push(input, results, fillBtn);
+    }
+    const chips = h('div', { class: 't-chips' },
+      ...chosen.map((code) => {
+        const c = h('button', { class: 't-chip', type: 'button', 'data-code': code }, h('img', { src: flagUrl(code), alt: '' }), name(code));
+        c.addEventListener('click', () => {
+          if (source !== 'manual') return;
+          chosen = chosen.filter((x) => x !== code);
+          render();
+        });
+        return c;
+      }));
+    const drawBtn = h('button', { class: 't-draw primary', type: 'button' }, t('tDraw'));
+    drawBtn.disabled = chosen.length !== size;
+    drawBtn.addEventListener('click', draw);
+    root.replaceChildren(
+      h('h2', {}, t('warModeTournament')),
+      sizes,
+      srcs,
+      ...extra,
+      h('p', { class: 'muted t-count' }, t('tChosen', { n: chosen.length, total: size })),
+      chips,
+      drawBtn,
+    );
+  }
+
+  function renderDraw(root: HTMLElement) {
+    const redraw = h('button', { class: 't-redraw', type: 'button' }, t('tRedraw'));
+    redraw.addEventListener('click', draw);
+    const ok = h('button', { class: 't-confirm primary', type: 'button' }, t('tConfirm'));
+    ok.addEventListener('click', () => void confirmDraw());
+    const back = h('button', { class: 't-back-setup', type: 'button' }, '←');
+    back.addEventListener('click', () => {
+      tour = null;
+      phase = 'setup';
+      render();
+    });
+    root.replaceChildren(h('h2', {}, t('warModeTournament')), renderBracket(tour!, { name }), h('div', { class: 'war-controls' }, back, redraw, ok));
+  }
+
+  function renderPreparing(root: HTMLElement) {
+    root.replaceChildren(h('h2', {}, t('warModeTournament')), h('p', { class: 't-progress muted' }, t('tPreparing', { n: progress[0], total: progress[1] })));
+  }
+
+  function renderBracketPhase(root: HTMLElement) {
+    const next = nextMatch(tour!);
+    const controls: HTMLElement[] = [];
+    if (next && !hidden.size) {
+      const b = h('button', { class: 't-next primary', type: 'button' }, t('tNext', { round: t(roundKey(tour!, next.r)) }));
+      controls.push(b);
+    }
+    const view = renderBracket(tour!, { name, hidden });
+    if (next && !hidden.size) view.querySelector(`.bracket-match[data-r="${next.r}"][data-m="${next.m}"]`)?.classList.add('next');
+    root.replaceChildren(
+      h('h2', {}, t('warModeTournament')),
+      view,
+      notice ? h('p', { class: 'war-notice' }, notice) : '',
+      h('div', { class: 'war-controls' }, ...controls),
+    );
+  }
+
+  function render() {
+    if (!el) return;
+    const warPhase = phase === 'watch' ? 'fight' : phase === 'result' || phase === 'recording' ? phase : 'select';
+    el.dataset.phase = warPhase;
+    el.dataset.tphase = phase;
+    document.body.dataset.war = warPhase;
+    if (phase === 'setup') renderSetup(el);
+    else if (phase === 'draw') renderDraw(el);
+    else if (phase === 'preparing') renderPreparing(el);
+    else renderBracketPhase(el);
+  }
+
+  return {
+    mount(target: HTMLElement) {
+      el = target;
+      render();
+    },
+    /** Called when the user leaves the War tab or switches to the single war. */
+    leave() {
+      run++;
+      if (phase === 'preparing') phase = 'draw';
+      if (phase === 'draw') {
+        tour = null;
+        phase = 'setup';
+      }
+      hidden = new Set();
+      delete document.body.dataset.war;
+      el = null;
+    },
+    phase: () => phase,
+    tournament: () => tour,
+  };
+}
