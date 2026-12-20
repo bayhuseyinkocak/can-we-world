@@ -10,7 +10,8 @@
     "test": "vitest run",
     "data": "tsx scripts/build-data.ts",
     "test:pwa": "npm run build && vitest run tests/pwa.test.ts",
-    "icons": "tsx scripts/build-icons.ts"
+    "icons": "tsx scripts/build-icons.ts",
+    "anthems": "tsx scripts/build-anthems.ts"
   },
   "dependencies": {
     "d3-geo": "^3.1.2",
