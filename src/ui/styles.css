@@ -68,3 +68,8 @@ body[data-war="fight"] .topbar, body[data-war="result"] .topbar, body[data-war="
 .panel-war[data-phase="recording"] { top: auto; bottom: 100px; left: 50%; right: auto; transform: translateX(-50%); width: auto; height: auto; padding: 10px; overflow: visible; }
 .rec-progress { display: flex; align-items: center; padding: 0 14px; color: #ff6b5b; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .war-notice { margin: 8px 4px 0; text-align: center; color: var(--accent); }
+@media (max-width: 600px) {
+  .tabbar { left: 8px; right: 8px; transform: none; justify-content: space-between; }
+  .tab { min-width: 0; flex: 1; padding: 6px 2px; }
+  .tab-label { font-size: 11px; }
+}
