@@ -59,8 +59,9 @@ button:disabled { opacity: 0.45; }
 .war-results { margin: 8px 0; }
 .war-warn { color: #ff8a7a; }
 .war-start { width: 100%; height: 54px; margin-top: 8px; border: 0; border-radius: 16px; font-size: 17px; }
-.panel-war[data-phase="fight"], .panel-war[data-phase="result"], .panel-war[data-phase="loading"] { top: auto; bottom: calc(100px + var(--host-badge, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: auto; height: auto; padding: 10px; overflow: visible; }
-.war-controls { display: flex; gap: 8px; }
+.panel-war[data-phase="fight"], .panel-war[data-phase="result"], .panel-war[data-phase="loading"] { top: auto; bottom: calc(100px + var(--host-badge, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); height: auto; padding: 10px; overflow: visible; }
+.war-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.war-controls .war-mute { padding: 0 14px; font-size: 20px; }
 .war-controls button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: rgba(255,255,255,0.08); white-space: nowrap; }
 body[data-war="fight"] .topbar, body[data-war="result"] .topbar, body[data-war="recording"] .topbar { display: none; }
 #globe.fixed-size { object-fit: contain; }

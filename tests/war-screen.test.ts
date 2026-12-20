@@ -1,3 +1,4 @@
+import { fakeSound } from './helpers/fakeSound';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { setLang } from '../src/i18n/i18n';
@@ -49,6 +50,7 @@ function setup() {
     loadFlag: () => Promise.resolve(null),
     startRecording: () => null,
     deliver: vi.fn(),
+    sound: fakeSound(),
   };
   const war = mountWarScreen(deps);
   war.mount(el);

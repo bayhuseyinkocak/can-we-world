@@ -1,3 +1,4 @@
+import { fakeSound } from './helpers/fakeSound';
 import { describe, expect, test } from 'vitest';
 import { CameraTween } from '../src/globe/tween';
 
@@ -74,6 +75,7 @@ function harness(over: Partial<WarDeps> = {}) {
     loadFlag: () => Promise.resolve(null),
     startRecording: () => null,
     deliver: vi.fn(() => Promise.resolve('downloaded' as const)),
+    sound: fakeSound(),
     ...over,
   };
   const war = mountWarScreen(deps);

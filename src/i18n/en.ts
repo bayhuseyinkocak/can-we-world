@@ -19,7 +19,7 @@ export const en = {
   continentOceania: 'Oceania',
   settingsLanguage: 'Language',
   settingsAbout: 'About',
-  aboutText: 'Borders: Natural Earth (public domain). Flags: flag-icons (MIT). Strength data: World Bank (CC BY 4.0).',
+  aboutText: 'Borders: Natural Earth (public domain). Flags: flag-icons (MIT). Strength data: World Bank (CC BY 4.0). Sound effects and music: generated in the app.',
   warSelectA: 'First country',
   warSelectB: 'Second country',
   warPick: 'Tap to choose',
@@ -45,6 +45,12 @@ export const en = {
   recSaved: 'Video saved',
   warError: 'Could not prepare this war. Try another pair.',
   recShareSave: 'Share / save video',
+  settingsSound: 'Sound',
+  settingsVolume: 'Volume',
+  anthemCreditsTitle: 'Anthem recordings: Wikimedia Commons',
+  anthemCreditsPd: 'Other anthem recordings: public domain (US Navy Band and others).',
+  soundOn: 'Sound on',
+  soundOff: 'Sound off',
   recShared: 'Video shared',
 };
 export type Dict = typeof en;

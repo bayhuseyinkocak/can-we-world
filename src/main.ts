@@ -13,6 +13,9 @@ import { buildBattlefield } from './war/cells';
 import { estimateWinChance } from './war/estimate';
 import { mountWarScreen } from './war/warScreen';
 import { createRecorder, deliver } from './record/recorder';
+import { AudioEngine } from './audio/engine';
+import { createWarSound } from './audio/warSound';
+import { saveSoundSettings } from './audio/settings';
 
 async function start() {
   document.documentElement.lang = getLang();
@@ -28,6 +31,17 @@ async function start() {
     const on = await toggleVisited(code);
     await tex.redrawCountry(code, on);
   };
+  const engine = new AudioEngine();
+  const base = import.meta.env.BASE_URL;
+  const loadAnthems = () => fetch(`${base}data/anthems.json`).then((r) => (r.ok ? r.json() : null));
+  const sound = createWarSound(
+    engine,
+    loadAnthems,
+    (url) => fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`${r.status} ${url}`);
+      return r.arrayBuffer();
+    }),
+  );
   const war = mountWarScreen({
     countries: data.countries,
     byCode: data.byCode,
@@ -39,14 +53,28 @@ async function start() {
     estimate: (bf, pA) => estimateWinChance(bf, pA),
     createOverlay: (bf, flags) => new WarOverlay(globe.scene, bf, flags),
     loadFlag: (code) => getFlag(code).catch(() => null),
-    startRecording: () => createRecorder(globe.canvas),
+    startRecording: () => createRecorder(globe.canvas, sound.recordStream()),
     deliver: (blob, name) => deliver(blob, name),
+    sound,
   });
   const shell = mountShell(document.getElementById('ui')!, {
     countries: data.countries,
     getVisited: () => visited,
     onToggle: (code) => void toggle(code),
     mountWar: (el) => war.mount(el),
+    settings: {
+      sound: {
+        get: () => engine.settings,
+        set: (st) => {
+          engine.setSettings(st);
+          saveSoundSettings(st);
+        },
+      },
+      anthemCredits: async () => {
+        const cat: Record<string, { title: string; license: string; artist: string; source: string }> = (await loadAnthems()) ?? {};
+        return Object.entries(cat).map(([code, e]) => ({ code, ...e }));
+      },
+    },
     onTabChange: (tab) => {
       if (tab !== 'war') war.leave();
     },

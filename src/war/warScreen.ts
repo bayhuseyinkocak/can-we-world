@@ -8,12 +8,15 @@ import { drawHud, type HudState } from './hud';
 import { createSim, runToEnd, type SimState } from './sim';
 import { videoFileName, VIDEO_H, VIDEO_W, type Recorder } from '../record/recorder';
 import { pairShare, strengthScore, worldMax } from './strength';
+import type { WarSound } from '../audio/warSound';
 
 export type WarPhase = 'select' | 'loading' | 'fight' | 'result' | 'recording';
 const SPEEDS = [1, 2, 4] as const;
 const RESULT_ANIM_S = 3;
 const WIDE_DEG = 90;
 const CAMERA_SWAP_S = 4;
+/** A recording never runs longer than this after the winner (anthem clips are ≤ 12.5 s). */
+const MAX_TAIL_S = 13;
 
 export interface WarOverlayLike { paint(owner: Uint8Array, changed: number[] | null): void; detach(): void }
 export interface WarGlobe {
@@ -38,6 +41,7 @@ export interface WarDeps {
   /** Starts a recorder for the globe canvas; null when the browser cannot record video. */
   startRecording: () => Recorder | null;
   deliver: (blob: Blob, filename: string) => Promise<'shared' | 'downloaded' | 'cancelled'>;
+  sound: WarSound;
 }
 
 const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -69,6 +73,9 @@ export function mountWarScreen(deps: WarDeps) {
   /** Bumped by stop(): an async start() that resumes with an old value gives up. */
   let run = 0;
   let video: { blob: Blob; name: string } | null = null;
+  let announced = false;
+  /** Seconds the result stays after the winner: the result animation, or the anthem when it is longer. */
+  let tailS = RESULT_ANIM_S;
 
   deps.globe.onTap((ll) => {
     if (!el?.isConnected || phase !== 'select' || !ll) return;
@@ -125,6 +132,9 @@ export function mountWarScreen(deps: WarDeps) {
     overlay?.detach();
     overlay = deps.createOverlay(prepared.bf, flags);
     sim = createSim(prepared.bf, prepared.pA, seed);
+    announced = false;
+    tailS = RESULT_ANIM_S;
+    deps.sound.begin(prepared.bf);
     if (rec) recTotalS = runToEnd(prepared.bf, prepared.pA, seed).tick / TICKS_PER_SEC + RESULT_ANIM_S;
     acc = 0;
     resultT = 0;
@@ -188,6 +198,7 @@ export function mountWarScreen(deps: WarDeps) {
   }
 
   function cancelRecording() {
+    deps.sound.end();
     rec?.cancel();
     endRecording();
     render();
@@ -204,6 +215,8 @@ export function mountWarScreen(deps: WarDeps) {
         changed.push(...sim.step().changed);
       }
       if (changed.length) overlay?.paint(sim.state.owner, changed);
+      deps.sound.frame(sim.state, changed.length, performance.now() / 1000);
+      if (sim.state.winner !== null && !announced) announceWinner(sim.state.winner);
       if (sim.state.winner !== null && phase === 'fight') {
         phase = 'result';
         render();
@@ -214,8 +227,19 @@ export function mountWarScreen(deps: WarDeps) {
     }
     if (phase === 'recording') {
       updateProgress();
-      if (sim.state.winner !== null && resultT >= RESULT_ANIM_S) void finishRecording();
+      if (sim.state.winner !== null && resultT >= tailS) void finishRecording();
     } else drawHudFrame();
+  }
+
+  function announceWinner(side: 0 | 1) {
+    announced = true;
+    const my = run;
+    const warS = sim!.state.tick / TICKS_PER_SEC;
+    void deps.sound.winner(slots[side]!).then((s) => {
+      if (my !== run) return;
+      tailS = Math.min(MAX_TAIL_S, Math.max(RESULT_ANIM_S, s + 0.5));
+      if (rec) recTotalS = warS + tailS;
+    });
   }
 
   function updateProgress() {
@@ -278,6 +302,7 @@ export function mountWarScreen(deps: WarDeps) {
 
   function stop() {
     run++;
+    deps.sound.end();
     if (rec) {
       rec.cancel();
       endRecording();
@@ -339,7 +364,10 @@ export function mountWarScreen(deps: WarDeps) {
     const same = slots[0] !== null && slots[0] === slots[1];
     const startBtn = h('button', { class: 'war-start primary', type: 'button' }, preparing ? t('warLoading') : t('warStart'));
     startBtn.disabled = !ready() || preparing || prepared?.key !== pairKey();
-    startBtn.addEventListener('click', () => void start());
+    startBtn.addEventListener('click', () => {
+      void deps.sound.unlock();
+      void start();
+    });
     root.replaceChildren(
       h('h2', {}, t('tabWar')),
       h('div', { class: 'war-slots' }, slotCard(0), h('span', { class: 'war-vs' }, 'vs'), slotCard(1)),
@@ -349,6 +377,16 @@ export function mountWarScreen(deps: WarDeps) {
       notice ? h('p', { class: 'war-notice' }, notice) : '',
       startBtn,
     );
+  }
+
+  function muteButton() {
+    const muted = deps.sound.muted();
+    const b = h('button', { class: 'war-mute', type: 'button', 'aria-label': t(muted ? 'soundOff' : 'soundOn') }, muted ? '🔇' : '🔊');
+    b.addEventListener('click', () => {
+      deps.sound.toggleMute();
+      render();
+    });
+    return b;
   }
 
   function renderFight(root: HTMLElement) {
@@ -362,14 +400,20 @@ export function mountWarScreen(deps: WarDeps) {
       paused = !paused;
       render();
     });
-    root.replaceChildren(h('div', { class: 'war-controls' }, speed, pause));
+    root.replaceChildren(h('div', { class: 'war-controls' }, speed, pause, muteButton()));
   }
 
   function renderResult(root: HTMLElement) {
     const recBtn = h('button', { class: 'war-record primary', type: 'button' }, t('warRecord'));
-    recBtn.addEventListener('click', startRecording);
+    recBtn.addEventListener('click', () => {
+      void deps.sound.unlock();
+      startRecording();
+    });
     const replay = h('button', { class: 'war-replay', type: 'button' }, t('warReplay'));
-    replay.addEventListener('click', () => void start(true));
+    replay.addEventListener('click', () => {
+      void deps.sound.unlock();
+      void start(true);
+    });
     const again = h('button', { class: 'war-new', type: 'button' }, t('warNew'));
     again.addEventListener('click', () => {
       stop();
@@ -378,7 +422,7 @@ export function mountWarScreen(deps: WarDeps) {
     });
     const share = video ? h('button', { class: 'rec-share primary', type: 'button' }, t('recShareSave')) : '';
     if (share) share.addEventListener('click', () => void shareVideo());
-    root.replaceChildren(h('div', { class: 'war-controls' }, share || recBtn, replay, again), notice ? h('p', { class: 'war-notice' }, notice) : '');
+    root.replaceChildren(h('div', { class: 'war-controls' }, share || recBtn, replay, again, muteButton()), notice ? h('p', { class: 'war-notice' }, notice) : '');
   }
 
   function renderRecording(root: HTMLElement) {
