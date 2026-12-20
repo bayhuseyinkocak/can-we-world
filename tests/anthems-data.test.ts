@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
-const ALLOWED = (l: string) => l === 'Public domain' || l === 'CC0' || /^CC BY(-SA)? \d/.test(l);
+// Only public domain / CC0: clips end up in shared videos, where CC BY(-SA) attribution and share-alike can't be honoured.
+const ALLOWED = (l: string) => l === 'Public domain' || l === 'CC0';
 const un: string[] = JSON.parse(readFileSync('public/data/countries.json', 'utf8')).map((c: { code: string }) => c.code);
 
 test('anthem catalog: valid entries, allowed licenses, small AAC clips, good coverage', () => {
@@ -19,7 +20,7 @@ test('anthem catalog: valid entries, allowed licenses, small AAC clips, good cov
     expect(readFileSync(p).subarray(4, 8).toString('latin1')).toBe('ftyp');
   }
   expect(Object.keys(cat).length).toBeGreaterThanOrEqual(180);
-  for (const c of ['tr', 'de', 'fr', 'us', 'gr', 'es', 'ua', 'gb']) expect(cat[c], c).toBeTruthy();
+  for (const c of ['tr', 'de', 'fr', 'us', 'gr', 'es', 'ua', 'gb', 'ru', 'cl', 'vn']) expect(cat[c], c).toBeTruthy();
 });
 
 import { execFileSync, spawnSync } from 'node:child_process';

@@ -62,6 +62,8 @@ export function startMusic(ctx: BaseAudioContext, out: AudioNode): { stop(fadeS?
   };
 
   const timer = setInterval(() => {
+    // After a stall (backgrounded tab, blocked main thread) skip the missed steps instead of playing them all at once.
+    if (next < ctx.currentTime) next = ctx.currentTime + 0.02;
     while (next < ctx.currentTime + LOOKAHEAD_S) {
       const s = step % 16;
       if (KICK.has(s)) kick(next);

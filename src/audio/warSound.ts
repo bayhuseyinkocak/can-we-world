@@ -34,9 +34,12 @@ export function createWarSound(
   let music: { stop(fadeS?: number): void } | null = null;
   let anthem: { stop(): void } | null = null;
   let catalog: Promise<AnthemCatalog | null> | null = null;
+  /** Bumped by begin()/end(): a winner() that resumes with an older value stays silent. */
+  let gen = 0;
   const getCatalog = () => (catalog ??= loadCatalog().catch(() => ((catalog = null), null)));
 
   const end = () => {
+    gen++;
     music?.stop(0.3);
     music = null;
     anthem?.stop();
@@ -59,12 +62,13 @@ export function createWarSound(
       for (const cue of director.frame(state, changed, nowS)) if (cue.kind !== 'victory') playCue(ctx, out, cue);
     },
     async winner(code) {
+      const my = gen;
       music?.stop(0.4);
       music = null;
       const { ctx, out } = engine;
       if (!ctx || !out) return 0;
       const cat = await Promise.race([getCatalog(), new Promise<null>((r) => setTimeout(() => r(null), CATALOG_WAIT_MS))]);
-      if (!director) return 0;
+      if (my !== gen || !director) return 0;
       const w = playWinnerSound({ ctx, out, catalog: cat, fetchAudio }, code);
       anthem = w;
       return w.done;

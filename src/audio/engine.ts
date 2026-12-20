@@ -40,8 +40,20 @@ export class AudioEngine {
       this.speaker = speaker;
       this.rec = rec;
       this.applyGain(true);
+      this.watchVisibility();
     }
     if (this.c.state !== 'running') await this.c.resume();
+  }
+
+  /** Silence everything while the app is in the background (the war is paused there too); resume on return. */
+  private watchVisibility() {
+    if (typeof document === 'undefined') return;
+    document.addEventListener('visibilitychange', () => {
+      const c = this.c;
+      if (!c) return;
+      if (document.hidden) void c.suspend?.();
+      else if (c.state !== 'running') void c.resume();
+    });
   }
 
   recordStream(): MediaStream | null {

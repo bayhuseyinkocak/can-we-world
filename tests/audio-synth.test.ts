@@ -40,13 +40,26 @@ test('music schedules notes and stop() ends the scheduler', () => {
   vi.useFakeTimers();
   const { ctx, nodes } = fakeCtx();
   const m = startMusic(ctx, out);
-  vi.advanceTimersByTime(1000);
-  ctx.currentTime = 1;
-  vi.advanceTimersByTime(1000);
+  for (let i = 0; i < 80; i++) {
+    ctx.currentTime += 0.025; // the clock advances with real time
+    vi.advanceTimersByTime(25);
+  }
   const made = nodes.length;
   expect(made).toBeGreaterThan(5);
   m.stop();
   ctx.currentTime = 10;
   vi.advanceTimersByTime(5000);
   expect(nodes.length).toBeLessThanOrEqual(made + 1);
+});
+
+test('after a stall the music skips missed steps instead of firing them all at once (review I-2)', () => {
+  vi.useFakeTimers();
+  const { ctx, nodes } = fakeCtx();
+  startMusic(ctx, out);
+  vi.advanceTimersByTime(100);
+  ctx.currentTime = 30; // 30 s with no timer callbacks (backgrounded tab / blocked main thread)
+  const before = nodes.length;
+  vi.advanceTimersByTime(25);
+  // One lookahead window holds at most ~1 step (kick + snare + bass ≈ 3 voices of ≤ 3 nodes each).
+  expect(nodes.length - before).toBeLessThanOrEqual(10);
 });

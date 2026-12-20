@@ -134,8 +134,9 @@ export function mountWarScreen(deps: WarDeps) {
     sim = createSim(prepared.bf, prepared.pA, seed);
     announced = false;
     tailS = RESULT_ANIM_S;
-    deps.sound.begin(prepared.bf);
+    // runToEnd blocks the main thread for a moment: start the music after it.
     if (rec) recTotalS = runToEnd(prepared.bf, prepared.pA, seed).tick / TICKS_PER_SEC + RESULT_ANIM_S;
+    deps.sound.begin(prepared.bf);
     acc = 0;
     resultT = 0;
     camT = 0;

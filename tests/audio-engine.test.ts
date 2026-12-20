@@ -57,3 +57,19 @@ test('speaker bus follows mute/volume, recording bus stays at full level', async
   expect(e.recordStream()).toBe(f.stream);
   expect(e.out).toBe(f.gains[0]);
 });
+
+test('sound is suspended while the page is hidden and resumed when it comes back (review I-2)', async () => {
+  const f = fakeAudioContext();
+  const suspended: number[] = [];
+  (f.ctx as any).suspend = () => { suspended.push(1); f.ctx.state = 'suspended'; return Promise.resolve(); };
+  const e = new AudioEngine(() => f.ctx as unknown as AudioContext);
+  await e.unlock();
+  const resumedBefore = f.ctx.resumed;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(suspended.length).toBe(1);
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await Promise.resolve();
+  expect(f.ctx.resumed).toBe(resumedBefore + 1);
+});

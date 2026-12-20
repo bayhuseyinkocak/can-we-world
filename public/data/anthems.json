@@ -76,13 +76,6 @@
   "license": "Public domain",
   "artist": "Government of Azerbaijan"
  },
- "ba": {
-  "file": "anthems/ba.m4a",
-  "title": "Jedna si jedina",
-  "source": "https://commons.wikimedia.org/wiki/File:Jedna_si_Jedina.oga",
-  "license": "CC BY 4.0",
-  "artist": "nationalanthem.info"
- },
  "bb": {
   "file": "anthems/bb.m4a",
   "title": "National Anthem of Barbados",
@@ -124,13 +117,6 @@
   "source": "https://commons.wikimedia.org/wiki/File:Bahrainona_(vocal).ogg",
   "license": "Public domain",
   "artist": "Choir of the Royal Bahraini Army and the Bahrain Orchestra on behalf of the Government of Bahrain"
- },
- "bi": {
-  "file": "anthems/bi.m4a",
-  "title": "Burundi Bwacu",
-  "source": "https://commons.wikimedia.org/wiki/File:Burundi_Bwacu_instrumental.ogg",
-  "license": "CC BY-SA 4.0",
-  "artist": "Marc Barengayabo"
  },
  "bj": {
   "file": "anthems/bj.m4a",
@@ -226,9 +212,9 @@
  "cl": {
   "file": "anthems/cl.m4a",
   "title": "National Anthem of Chile",
-  "source": "https://commons.wikimedia.org/wiki/File:Gob_2022-2026_Material_audiovisual_Himno_Nacional_Cantado.mp3",
-  "license": "CC BY 3.0 cl",
-  "artist": "Gobierno de Chile"
+  "source": "https://commons.wikimedia.org/wiki/File:United_States_Navy_Band_-_National_Anthem_of_Chile.ogg",
+  "license": "Public domain",
+  "artist": "Performed by the United States Navy Band, written by Ramón Carnicer (1789-1855)"
  },
  "cm": {
   "file": "anthems/cm.m4a",
@@ -282,9 +268,9 @@
  "cz": {
   "file": "anthems/cz.m4a",
   "title": "Kde domov můj",
-  "source": "https://commons.wikimedia.org/wiki/File:Kde_domov_muj.ogg",
+  "source": "https://commons.wikimedia.org/wiki/File:Kde_domov_m%C5%AFj.ogg",
   "license": "Public domain",
-  "artist": "Alton C. Morris, Works Progress Administration"
+  "artist": ""
  },
  "de": {
   "file": "anthems/de.m4a",
@@ -296,9 +282,9 @@
  "dj": {
   "file": "anthems/dj.m4a",
   "title": "Djibouti",
-  "source": "https://commons.wikimedia.org/wiki/File:Djibouti_anthem_Somali_lyrics.ogg",
-  "license": "CC BY-SA 4.0",
-  "artist": "Skilla1st"
+  "source": "https://commons.wikimedia.org/wiki/File:The_Djiboutian_anthem.ogg",
+  "license": "Public domain",
+  "artist": ""
  },
  "dk": {
   "file": "anthems/dk.m4a",
@@ -601,13 +587,6 @@
   "license": "Public domain",
   "artist": ""
  },
- "ki": {
-  "file": "anthems/ki.m4a",
-  "title": "Teirake Kaini Kiribati",
-  "source": "https://commons.wikimedia.org/wiki/File:Kiribati_Anthem_Performed_by_US_Navy_Band.oga",
-  "license": "CC BY-SA 4.0",
-  "artist": "US Navy Band"
- },
  "km": {
   "file": "anthems/km.m4a",
   "title": "Udzima wa ya Masiwa",
@@ -762,13 +741,6 @@
   "license": "Public domain",
   "artist": ""
  },
- "mk": {
-  "file": "anthems/mk.m4a",
-  "title": "Denes nad Makedonija",
-  "source": "https://commons.wikimedia.org/wiki/File:North_Macedonia's_National_Anthem.ogg",
-  "license": "CC BY-SA 4.0",
-  "artist": "Todor Skalovski (composition), United States Navy Band (performance)"
- },
  "ml": {
   "file": "anthems/ml.m4a",
   "title": "Pour l'Afrique et pour toi",
@@ -895,13 +867,6 @@
   "license": "Public domain",
   "artist": ""
  },
- "nr": {
-  "file": "anthems/nr.m4a",
-  "title": "Nauru Bwiema",
-  "source": "https://commons.wikimedia.org/wiki/File:Nauru_Bwiema.ogg",
-  "license": "CC BY-SA 3.0",
-  "artist": "Keith Terrett"
- },
  "nz": {
   "file": "anthems/nz.m4a",
   "title": "God Defend New Zealand",
@@ -958,13 +923,6 @@
   "license": "Public domain",
   "artist": "Unknown authorUnknown author"
  },
- "ps": {
-  "file": "anthems/ps.m4a",
-  "title": "Fida'i",
-  "source": "https://commons.wikimedia.org/wiki/File:Anthem_of_Palestine.ogg",
-  "license": "CC BY-SA 4.0",
-  "artist": "https://nationalanthems.info/"
- },
  "pt": {
   "file": "anthems/pt.m4a",
   "title": "A Portuguesa",
@@ -1010,9 +968,9 @@
  "ru": {
   "file": "anthems/ru.m4a",
   "title": "State Anthem of the Russian Federation",
-  "source": "https://commons.wikimedia.org/wiki/File:Russian_Anthem_chorus.ogg",
-  "license": "CC BY 4.0",
-  "artist": "А. Александров"
+  "source": "https://commons.wikimedia.org/wiki/File:National_anthem_of_Russia%2C_performed_by_the_United_States_Navy_Band.wav",
+  "license": "Public domain",
+  "artist": ""
  },
  "rw": {
   "file": "anthems/rw.m4a",
@@ -1075,13 +1033,6 @@
   "title": "Nad Tatrou sa blýska",
   "source": "https://commons.wikimedia.org/wiki/File:Nad_Tatrou_sa_bl%C3%BDska.ogg",
   "license": "Public domain",
-  "artist": ""
- },
- "sl": {
-  "file": "anthems/sl.m4a",
-  "title": "High We Exalt Thee, Realm of the Free",
-  "source": "https://commons.wikimedia.org/wiki/File:Sierra_Leone's_national_anthem.ogg",
-  "license": "CC BY-SA 4.0",
   "artist": ""
  },
  "sm": {
@@ -1283,9 +1234,9 @@
  "vn": {
   "file": "anthems/vn.m4a",
   "title": "Tiến Quân Ca",
-  "source": "https://commons.wikimedia.org/wiki/File:Vietnamese_Ti%E1%BA%BFn_Qu%C3%A2n_Ca.ogg",
-  "license": "CC BY-SA 4.0",
-  "artist": "Nguyễn Văn Cao"
+  "source": "https://commons.wikimedia.org/wiki/File:National_Anthem_of_Vietnam.ogg",
+  "license": "Public domain",
+  "artist": ""
  },
  "vu": {
   "file": "anthems/vu.m4a",
@@ -1325,8 +1276,8 @@
  "zw": {
   "file": "anthems/zw.m4a",
   "title": "National Anthem of Zimbabwe",
-  "source": "https://commons.wikimedia.org/wiki/File:National_Anthem_of_Zimbabwe.ogg",
-  "license": "CC BY-SA 4.0",
-  "artist": "Fred Lecture Changundega"
+  "source": "https://commons.wikimedia.org/wiki/File:National_Anthem_of_Zimbabwe%2C_performed_by_the_Royal_Australian_Navy_Band.ogg",
+  "license": "Public domain",
+  "artist": "Royal Australian Navy Band, composed by Fred Changundega, 1993"
  }
 }

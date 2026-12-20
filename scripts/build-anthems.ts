@@ -4,7 +4,7 @@
  * Run: npm run anthems [-- --force]
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ANTHEM_OVERRIDES } from './anthem-overrides';
@@ -15,8 +15,9 @@ const OUT_DIR = 'public/anthems';
 const CATALOG = 'public/data/anthems.json';
 
 type Entry = { file: string; title: string; source: string; license: string; artist: string };
-const allowed = (l: string) => l === 'Public domain' || l === 'CC0' || /^CC BY(-SA)? \d/.test(l);
-const rank = (l: string) => (l === 'Public domain' || l === 'CC0' ? 0 : 1);
+// Only public domain / CC0: clips are mixed into shared videos, where CC BY(-SA) attribution and share-alike can't be honoured.
+const allowed = (l: string) => l === 'Public domain' || l === 'CC0';
+const rank = (_l: string) => 0;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const stripHtml = (s: string) => s.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
@@ -72,9 +73,9 @@ async function main() {
   for (const code of un) {
     const o = ANTHEM_OVERRIDES[code];
     const fromWd = wd.get(code);
-    const playable = fromWd?.files.filter((f) => !/\.midi?$/i.test(f)) ?? [];
-    if (fromWd && playable.length) want.set(code, { title: fromWd.title, files: playable });
-    else if (o) want.set(code, { title: fromWd?.title ?? o.title, files: [o.file] });
+    // Overrides go first, then Wikidata's files; MIDI is not a recording.
+    const files = [...(o ? [o.file] : []), ...(fromWd?.files ?? [])].filter((f) => !/\.midi?$/i.test(f));
+    if (files.length) want.set(code, { title: fromWd?.title ?? o!.title, files: [...new Set(files)] });
   }
   const info = await commonsInfo([...new Set([...want.values()].flatMap((w) => w.files))]);
   mkdirSync(OUT_DIR, { recursive: true });
@@ -89,7 +90,7 @@ async function main() {
     const pick = w?.files
       .map((f) => ({ f, i: info.get(f) }))
       .filter((x): x is { f: string; i: { license: string; artist: string; url: string } } => !!x.i && allowed(x.i.license))
-      .sort((a, b) => rank(a.i.license) - rank(b.i.license))[0];
+      .sort((a, b) => rank(a.i.license) - rank(b.i.license))[0]; // stable: override first
     if (!w || !pick) {
       skipped.push(`${code} (${w ? 'no allowed license' : 'no audio'})`);
       continue;
@@ -118,6 +119,7 @@ async function main() {
       skipped.push(`${code} (${(e as Error).message.split('\n')[0]})`);
     }
   }
+  for (const f of readdirSync(OUT_DIR)) if (f.endsWith('.m4a') && !catalog[f.slice(0, -4)]) rmSync(join(OUT_DIR, f));
   writeFileSync(CATALOG, JSON.stringify(catalog, null, 1) + '\n');
   console.log(`\n${Object.keys(catalog).length}/${un.length} anthems. Skipped: ${skipped.join(', ') || 'none'}`);
 }

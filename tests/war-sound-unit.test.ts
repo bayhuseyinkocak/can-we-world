@@ -42,3 +42,15 @@ test('toggleMute flips and saves the setting', () => {
   expect(e.setSettings).toHaveBeenCalledWith({ on: false, volume: 0.8 });
   expect(JSON.parse(localStorage.getItem('cww.sound')!)).toEqual({ on: false, volume: 0.8 });
 });
+
+test('a winner sound still waiting for the catalog never plays over the next war (review I-1)', async () => {
+  const { playWinnerSound } = await import('../src/audio/anthem');
+  let release!: (c: Record<string, { file: string }>) => void;
+  const s = createWarSound(engine(), () => new Promise((r) => (release = r)), async () => new ArrayBuffer(1));
+  s.begin(bf);
+  const late = s.winner('tr');
+  s.begin(bf); // Replay starts before the catalog arrives
+  release({ tr: { file: 'anthems/tr.m4a' } });
+  expect(await late).toBe(0);
+  expect(playWinnerSound).not.toHaveBeenCalled();
+});
