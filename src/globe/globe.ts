@@ -9,6 +9,7 @@ import type { WorldTexture } from './worldTexture';
 export const MIN_DIST = 1.15;
 export const MAX_DIST = 4;
 const TAP_MAX_PX = 10;
+const BASE_FOV = 40;
 const TAP_MAX_MS = 300;
 
 /** The 3D globe: scene, camera, touch controls, tap picking and the render loop. */
@@ -28,7 +29,7 @@ export class Globe {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setClearColor('#06121f');
-    this.camera = new PerspectiveCamera(40, 1, 0.01, 100);
+    this.camera = new PerspectiveCamera(BASE_FOV, 1, 0.01, 100);
     this.camera.position.copy(lonLatToVec3([30, 30], 2.8));
     this.earth = new Mesh(new SphereGeometry(1, 128, 64), new MeshBasicMaterial({ color: '#2a3440' }));
     this.scene.add(this.earth);
@@ -106,6 +107,9 @@ export class Globe {
     else this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Keep the horizontal field of view in portrait, so the globe fits the narrow side.
+    const base = (BASE_FOV * Math.PI) / 360;
+    this.camera.fov = this.camera.aspect >= 1 ? BASE_FOV : (360 / Math.PI) * Math.atan(Math.tan(base) / this.camera.aspect);
     this.camera.updateProjectionMatrix();
   }
 
