@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { loadData } from './data/load';
 import { Globe } from './globe/globe';
 import { buildPickIndex, countryAt } from './globe/pick';
+import { watchHostBadge } from './ui/hostBadge';
 import { pickTextureSize, WorldTexture } from './globe/worldTexture';
 import { getLang } from './i18n/i18n';
 import { loadVisited, onVisitedChange, toggleVisited } from './store/visited';
@@ -62,4 +63,5 @@ async function start() {
   Object.assign(window, { __globe: globe, __tex: tex, __shell: shell, __war: war });
 }
 
+watchHostBadge();
 void start();
