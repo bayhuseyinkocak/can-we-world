@@ -24,3 +24,7 @@ export const CAPITAL_SHARE = 0.5;
  */
 export const K_PROGRESS = 0.8;
 export const EDGE_FLOOR = 0.15;
+/** Finest H3 resolution used (~9 km cells): finer cells would be invisible on the globe. */
+export const MAX_VISIBLE_RES = 5;
+/** Tiny countries below SMALL_MIN_CELLS at MAX_VISIBLE_RES become a disk of this radius (k-ring) around their centre. */
+export const TINY_DISK_K = 3;

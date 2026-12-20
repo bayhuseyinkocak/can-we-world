@@ -2,10 +2,10 @@ import { geoArea, geoBounds, geoCentroid, geoCircle, geoContains } from 'd3-geo'
 import { cellToLatLng, getHexagonAreaAvg, gridDisk, latLngToCell, polygonToCells, UNITS } from 'h3-js';
 import type { CountryFeature } from '../data/load';
 import type { LonLat } from '../types';
-import { CELL_HARD_MAX, CELL_TARGET, SMALL_MIN_CELLS, THEATER_FACTOR, THEATER_RATIO } from './config';
+import { CELL_HARD_MAX, CELL_TARGET, MAX_VISIBLE_RES, SMALL_MIN_CELLS, THEATER_FACTOR, THEATER_RATIO, TINY_DISK_K } from './config';
 
 const EARTH_R_KM = 6371;
-const MAX_RES = 13;
+const MAX_RES = MAX_VISIBLE_RES;
 
 export interface Battlefield {
   res: number;
@@ -125,6 +125,11 @@ export function buildBattlefield(a: CountryFeature, b: CountryFeature, capA: Lon
   let res = pickRes(targetArea);
   let smallCells = countryCells(feats[smallSide], res);
   while (smallCells.length < SMALL_MIN_CELLS && res < MAX_RES) smallCells = countryCells(feats[smallSide], ++res);
+  if (smallCells.length < SMALL_MIN_CELLS) {
+    // Too small to see at the finest visible resolution: a disk of cells around the country stands in for it.
+    const [lon, lat] = geoCentroid(feats[smallSide]);
+    smallCells = [...new Set([...smallCells, ...gridDisk(latLngToCell(lat, lon, res), TINY_DISK_K)])];
+  }
 
   let bigCells: string[];
   let budget = 0;
@@ -134,10 +139,10 @@ export function buildBattlefield(a: CountryFeature, b: CountryFeature, capA: Lon
     bigCells = theaterCells(feats[bigSide], feats[smallSide], res, Math.min(budget, CELL_HARD_MAX - smallCells.length));
   } else bigCells = countryCells(feats[bigSide], res);
 
-  // Merge, first owner wins, then sort for determinism.
+  // Merge: the small side keeps contested cells (its stand-in disk may overlap the other side), then sort for determinism.
   const ownerOf = new Map<string, 0 | 1>();
-  for (const c of smallSide === 0 ? smallCells : bigCells) ownerOf.set(c, 0);
-  for (const c of smallSide === 1 ? smallCells : bigCells) if (!ownerOf.has(c)) ownerOf.set(c, 1);
+  for (const c of smallCells) ownerOf.set(c, smallSide);
+  for (const c of bigCells) if (!ownerOf.has(c)) ownerOf.set(c, bigSide);
   const cells = [...ownerOf.keys()].sort();
   const idx = new Map(cells.map((c, i) => [c, i]));
   const initialOwner = Uint8Array.from(cells, (c) => ownerOf.get(c)!);

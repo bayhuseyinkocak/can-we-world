@@ -73,10 +73,10 @@ export function mountShell(root: HTMLElement, deps: ShellDeps) {
   });
 
   function show(next: Tab) {
+    if (tab === 'war' && next !== 'war') deps.onTabChange?.(next);
     tab = next;
     drawNav();
     drawPanel();
-    deps.onTabChange?.(tab);
   }
 
   drawNav();

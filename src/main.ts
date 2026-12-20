@@ -6,6 +6,11 @@ import { WorldTexture } from './globe/worldTexture';
 import { getLang } from './i18n/i18n';
 import { loadVisited, onVisitedChange, toggleVisited } from './store/visited';
 import { mountShell } from './ui/shell';
+import { getFlag } from './globe/flags';
+import { WarOverlay } from './globe/overlay';
+import { buildBattlefield } from './war/cells';
+import { estimateWinChance } from './war/estimate';
+import { mountWarScreen } from './war/warScreen';
 
 async function start() {
   document.documentElement.lang = getLang();
@@ -21,10 +26,27 @@ async function start() {
     const on = await toggleVisited(code);
     await tex.redrawCountry(code, on);
   };
+  const war = mountWarScreen({
+    countries: data.countries,
+    byCode: data.byCode,
+    strength: data.strength,
+    globe,
+    hudCanvas: document.getElementById('hud') as HTMLCanvasElement,
+    pickCountry: (ll) => countryAt(ll, index),
+    build: (a, b) => buildBattlefield(data.features.get(a)!, data.features.get(b)!, data.byCode.get(a)!.capital, data.byCode.get(b)!.capital),
+    estimate: (bf, pA) => estimateWinChance(bf, pA),
+    createOverlay: (bf, flags) => new WarOverlay(globe.scene, bf, flags),
+    loadFlag: (code) => getFlag(code).catch(() => null),
+    onRecord: () => {},
+  });
   const shell = mountShell(document.getElementById('ui')!, {
     countries: data.countries,
     getVisited: () => visited,
     onToggle: (code) => void toggle(code),
+    mountWar: (el) => war.mount(el),
+    onTabChange: (tab) => {
+      if (tab !== 'war') war.leave();
+    },
   });
   onVisitedChange((v) => {
     visited = v;
@@ -35,7 +57,7 @@ async function start() {
     const code = ll && countryAt(ll, index);
     if (code) void toggle(code);
   });
-  Object.assign(window, { __globe: globe, __tex: tex, __shell: shell });
+  Object.assign(window, { __globe: globe, __tex: tex, __shell: shell, __war: war });
 }
 
 void start();

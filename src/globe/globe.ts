@@ -87,9 +87,9 @@ export class Globe {
     let lon = w + span / 2;
     if (lon > 180) lon -= 360;
     const lat = (s + n) / 2;
-    const ang = Math.max(span * Math.cos((lat * Math.PI) / 180), n - s);
-    const aspect = Math.min(1, this.camera.aspect);
-    const d = Math.min(3.6, Math.max(1.35, 1 + (ang / 55) / aspect));
+    // Angular size to fit: vertical extent, or horizontal extent scaled by the screen's aspect.
+    const ang = Math.max(n - s, (span * Math.cos((lat * Math.PI) / 180)) / Math.max(0.6, this.camera.aspect));
+    const d = Math.min(3.6, Math.max(MIN_DIST + 0.05, 1 + ang / 36));
     return this.flyTo([lon, lat], d, ms);
   }
 
