@@ -18,3 +18,9 @@ export const THEATER_RATIO = 50;
 export const THEATER_FACTOR = 20;
 export const LOSE_SHARE = 0.03;
 export const CAPITAL_SHARE = 0.5;
+/**
+ * Conflicts per tick = expected loser's cells · K_PROGRESS / (TARGET_SECONDS · TICKS_PER_SEC · max(|2pA − 1|, EDGE_FLOOR)),
+ * so lopsided and close wars both last about TARGET_SECONDS. The fractional part is resolved by chance.
+ */
+export const K_PROGRESS = 0.8;
+export const EDGE_FLOOR = 0.15;
