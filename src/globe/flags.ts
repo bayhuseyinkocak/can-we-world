@@ -12,9 +12,16 @@ export function getFlag(code: string): Promise<HTMLImageElement> {
         const url = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml' }));
         const img = new Image();
         img.decoding = 'async';
+        // decode() can reject in bursts (many flags at once, hidden page); fall back to the load event.
+        const loaded = new Promise<HTMLImageElement>((resolve, reject) => {
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error(`flag ${code} failed to load`));
+        });
         img.src = url;
-        return img.decode().then(() => img);
+        return img.decode().then(() => img, () => (img.complete && img.naturalWidth > 0 ? img : loaded));
       });
+    // A failure is not cached, so the next call retries.
+    p.catch(() => cache.delete(code));
     cache.set(code, p);
   }
   return p;
