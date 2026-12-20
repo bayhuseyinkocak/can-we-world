@@ -4,7 +4,7 @@ import { continentStats } from '../store/stats';
 import type { CountryMeta } from '../types';
 import { h } from './dom';
 import { renderList } from './list';
-import { renderSettings } from './settings';
+import { renderSettings, type SettingsOpts } from './settings';
 import { renderStats } from './stats';
 
 export type Tab = 'globe' | 'list' | 'stats' | 'war' | 'settings';
@@ -22,6 +22,7 @@ export interface ShellDeps {
   onToggle: (code: string) => void;
   /** Mounts the war screen into its panel; called when the War tab is first shown and after a language change. */
   mountWar?: (el: HTMLElement) => void;
+  settings?: SettingsOpts;
   onTabChange?: (tab: Tab) => void;
 }
 
@@ -57,7 +58,7 @@ export function mountShell(root: HTMLElement, deps: ShellDeps) {
     panel.hidden = false;
     if (tab === 'list') list = renderList(panel, deps.countries, deps.getVisited(), deps.onToggle);
     else if (tab === 'stats') renderStats(panel, continentStats(deps.countries, deps.getVisited()));
-    else if (tab === 'settings') renderSettings(panel);
+    else if (tab === 'settings') renderSettings(panel, deps.settings);
     else if (tab === 'war') deps.mountWar?.(panel);
   };
 
