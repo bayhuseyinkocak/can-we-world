@@ -6,7 +6,7 @@ import { getFlag } from './flags';
 import { coverFit, isTiny, lonLatBoxToPx, makeProjection, type Rect } from './project';
 
 export const FLAG_STRETCH = 2.5;
-export const COLORS = { ocean: '#0b1e33', land: '#2a3440', border: 'rgba(255,255,255,0.35)' };
+export const COLORS = { ocean: '#0b1e33', land: '#2a3440', border: 'rgba(255,255,255,0.35)', tinyVisited: '#f5b942' };
 
 interface Piece { geo: GeoJSON.Polygon; rect: Rect; wraps: boolean }
 interface Shape { code: string; feature: CountryFeature; pieces: Piece[]; rect: Rect; pxArea: number }
@@ -105,7 +105,28 @@ export class WorldTexture {
       this.path(s.feature);
       ctx.stroke();
     }
+    this.drawTinyDots(hit);
     ctx.restore();
+  }
+
+  private tinyCache: { code: string; lonLat: LonLat }[] | null = null;
+  private drawTinyDots(hit: Shape[]) {
+    this.tinyCache ??= this.tinyMarkers();
+    const codes = new Set(hit.map((s) => s.code));
+    const r = 5 * (this.width / 8192) + 1.5;
+    const { ctx } = this;
+    for (const t of this.tinyCache) {
+      if (!codes.has(t.code)) continue;
+      const x = ((t.lonLat[0] + 180) / 360) * this.width;
+      const y = ((90 - t.lonLat[1]) / 180) * this.height;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.fillStyle = this.visited.has(t.code) ? COLORS.tinyVisited : COLORS.land;
+      ctx.fill();
+      ctx.lineWidth = r * 0.35;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.stroke();
+    }
   }
 
   private drawFlag(s: Shape) {
