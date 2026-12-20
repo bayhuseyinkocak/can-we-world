@@ -11,6 +11,7 @@ import { WarOverlay } from './globe/overlay';
 import { buildBattlefield } from './war/cells';
 import { estimateWinChance } from './war/estimate';
 import { mountWarScreen } from './war/warScreen';
+import { createRecorder, deliver } from './record/recorder';
 
 async function start() {
   document.documentElement.lang = getLang();
@@ -37,7 +38,8 @@ async function start() {
     estimate: (bf, pA) => estimateWinChance(bf, pA),
     createOverlay: (bf, flags) => new WarOverlay(globe.scene, bf, flags),
     loadFlag: (code) => getFlag(code).catch(() => null),
-    onRecord: () => {},
+    startRecording: () => createRecorder(globe.canvas),
+    deliver: (blob, name) => deliver(blob, name),
   });
   const shell = mountShell(document.getElementById('ui')!, {
     countries: data.countries,

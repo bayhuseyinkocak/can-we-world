@@ -5,10 +5,11 @@ import { flagUrl, h } from '../ui/dom';
 import type { Battlefield } from './cells';
 import { TICKS_PER_SEC } from './config';
 import { drawHud, type HudState } from './hud';
-import { createSim, type SimState } from './sim';
+import { createSim, runToEnd, type SimState } from './sim';
+import { videoFileName, VIDEO_H, VIDEO_W, type Recorder } from '../record/recorder';
 import { pairShare, strengthScore, worldMax } from './strength';
 
-export type WarPhase = 'select' | 'loading' | 'fight' | 'result';
+export type WarPhase = 'select' | 'loading' | 'fight' | 'result' | 'recording';
 const SPEEDS = [1, 2, 4] as const;
 const RESULT_ANIM_S = 3;
 const WIDE_DEG = 90;
@@ -17,11 +18,12 @@ const CAMERA_SWAP_S = 4;
 export interface WarOverlayLike { paint(owner: Uint8Array, changed: number[] | null): void; detach(): void }
 export interface WarGlobe {
   onFrame(cb: (dt: number) => void): () => void;
+  onAfterRender(cb: () => void): () => void;
+  setFixedSize(size: { w: number; h: number } | null): void;
   onTap(cb: (ll: LonLat | null) => void): () => void;
   fitBox(box: [[number, number], [number, number]], ms?: number): Promise<void>;
   flyTo(ll: LonLat, distance: number, ms?: number): Promise<void>;
 }
-export interface WarSetup { bf: Battlefield; pA: number; seed: number; codes: [string, string] }
 export interface WarDeps {
   countries: CountryMeta[];
   byCode: Map<string, CountryMeta>;
@@ -33,7 +35,9 @@ export interface WarDeps {
   estimate: (bf: Battlefield, pA: number) => number;
   createOverlay: (bf: Battlefield, flags: [HTMLImageElement | null, HTMLImageElement | null]) => WarOverlayLike;
   loadFlag: (code: string) => Promise<HTMLImageElement | null>;
-  onRecord: (setup: WarSetup) => void;
+  /** Starts a recorder for the globe canvas; null when the browser cannot record video. */
+  startRecording: () => Recorder | null;
+  deliver: (blob: Blob, filename: string) => Promise<'shared' | 'downloaded'>;
 }
 
 const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -58,6 +62,10 @@ export function mountWarScreen(deps: WarDeps) {
   let camT = 0;
   let camSide = 0;
   let offFrame: (() => void) | null = null;
+  let offAfter: (() => void) | null = null;
+  let rec: Recorder | null = null;
+  let recTotalS = 1;
+  let notice = '';
 
   deps.globe.onTap((ll) => {
     if (!el?.isConnected || phase !== 'select' || !ll) return;
@@ -92,46 +100,103 @@ export function mountWarScreen(deps: WarDeps) {
     void prepare();
   }
 
-  async function start(reuseSeed = false) {
+  async function start(reuseSeed = false, recorder: Recorder | null = null) {
     if (!prepared || !ready()) return;
-    phase = 'loading';
+    rec = recorder;
+    phase = rec ? 'recording' : 'loading';
+    notice = '';
     render();
     if (!reuseSeed) seed = Date.now() >>> 0;
     const [a, b] = slots as [string, string];
-    flags = await Promise.all([deps.loadFlag(a), deps.loadFlag(b)]) as [HTMLImageElement | null, HTMLImageElement | null];
+    flags = (await Promise.all([deps.loadFlag(a), deps.loadFlag(b)])) as [HTMLImageElement | null, HTMLImageElement | null];
     overlay?.detach();
     overlay = deps.createOverlay(prepared.bf, flags);
     sim = createSim(prepared.bf, prepared.pA, seed);
+    if (rec) recTotalS = runToEnd(prepared.bf, prepared.pA, seed).tick / TICKS_PER_SEC + RESULT_ANIM_S;
     acc = 0;
     resultT = 0;
     camT = 0;
     paused = false;
     await deps.globe.fitBox(prepared.bf.box);
-    phase = 'fight';
+    if (!rec) phase = 'fight';
     render();
     offFrame?.();
     offFrame = deps.globe.onFrame(frame);
+    offAfter?.();
+    offAfter = deps.globe.onAfterRender(() => {
+      if (rec && sim) rec.frame(hudState(sim.state));
+    });
+  }
+
+  function startRecording() {
+    const r = deps.startRecording();
+    if (!r) {
+      notice = t('recUnsupported');
+      render();
+      return;
+    }
+    deps.globe.setFixedSize({ w: VIDEO_W, h: VIDEO_H });
+    r.canvas.className = 'rec-preview';
+    // Below the app UI (same stacking context as the globe), so the progress and cancel controls stay on top.
+    const host = deps.hudCanvas.parentElement ?? document.body;
+    host.insertBefore(r.canvas, deps.hudCanvas);
+    void start(true, r);
+  }
+
+  function endRecording() {
+    deps.globe.setFixedSize(null);
+    rec?.canvas.remove();
+    rec = null;
+    phase = 'result';
+    resultT = RESULT_ANIM_S;
+  }
+
+  async function finishRecording() {
+    const r = rec!;
+    const [a, b] = slots as [string, string];
+    endRecording();
+    render();
+    const blob = await r.stop();
+    const how = await deps.deliver(blob, videoFileName(a, b, new Date(), r.ext));
+    notice = t(how === 'shared' ? 'recShared' : 'recSaved');
+    render();
+  }
+
+  function cancelRecording() {
+    rec?.cancel();
+    endRecording();
+    render();
   }
 
   function frame(dt: number) {
     if (!sim || !prepared) return;
-    if (phase === 'fight' && !paused) {
-      acc += dt * TICKS_PER_SEC * SPEEDS[speedIdx];
+    const live = phase === 'fight' || phase === 'recording';
+    if (live && !paused && sim.state.winner === null) {
+      acc += dt * TICKS_PER_SEC * (phase === 'recording' ? 1 : SPEEDS[speedIdx]);
       const changed: number[] = [];
       while (acc >= 1 && sim.state.winner === null) {
         acc -= 1;
         changed.push(...sim.step().changed);
       }
       if (changed.length) overlay?.paint(sim.state.owner, changed);
-      if (sim.state.winner !== null) {
+      if (sim.state.winner !== null && phase === 'fight') {
         phase = 'result';
         render();
       }
       swingCamera(dt);
-    } else if (phase === 'result') {
+    } else if (phase === 'result' || phase === 'recording') {
       resultT += dt;
     }
-    drawHudFrame();
+    if (phase === 'recording') {
+      updateProgress();
+      if (sim.state.winner !== null && resultT >= RESULT_ANIM_S) void finishRecording();
+    } else drawHudFrame();
+  }
+
+  function updateProgress() {
+    const p = Math.min(1, (sim!.state.tick / TICKS_PER_SEC + resultT) / recTotalS);
+    const bar = el?.querySelector<HTMLElement>('.rec-progress');
+    if (bar) bar.textContent = `${t('recRecording')} ● ${Math.round(p * 100)}%`;
   }
 
   /** On very wide battlefields the camera alternates between the two sides. */
@@ -187,8 +252,14 @@ export function mountWarScreen(deps: WarDeps) {
   }
 
   function stop() {
+    if (rec) {
+      rec.cancel();
+      endRecording();
+    }
     offFrame?.();
     offFrame = null;
+    offAfter?.();
+    offAfter = null;
     overlay?.detach();
     overlay = null;
     sim = null;
@@ -268,8 +339,8 @@ export function mountWarScreen(deps: WarDeps) {
   }
 
   function renderResult(root: HTMLElement) {
-    const rec = h('button', { class: 'war-record primary', type: 'button' }, t('warRecord'));
-    rec.addEventListener('click', () => prepared && deps.onRecord({ bf: prepared.bf, pA: prepared.pA, seed, codes: slots as [string, string] }));
+    const recBtn = h('button', { class: 'war-record primary', type: 'button' }, t('warRecord'));
+    recBtn.addEventListener('click', startRecording);
     const replay = h('button', { class: 'war-replay', type: 'button' }, t('warReplay'));
     replay.addEventListener('click', () => void start(true));
     const again = h('button', { class: 'war-new', type: 'button' }, t('warNew'));
@@ -278,17 +349,24 @@ export function mountWarScreen(deps: WarDeps) {
       phase = 'select';
       render();
     });
-    root.replaceChildren(h('div', { class: 'war-controls' }, rec, replay, again));
+    root.replaceChildren(h('div', { class: 'war-controls' }, recBtn, replay, again), notice ? h('p', { class: 'war-notice' }, notice) : '');
+  }
+
+  function renderRecording(root: HTMLElement) {
+    const cancel = h('button', { class: 'rec-cancel', type: 'button' }, t('recCancel'));
+    cancel.addEventListener('click', cancelRecording);
+    root.replaceChildren(h('div', { class: 'war-controls' }, h('span', { class: 'rec-progress' }, `${t('recRecording')} ● 0%`), cancel));
   }
 
   function render() {
     if (!el) return;
     el.dataset.phase = phase;
     document.body.dataset.war = phase;
-    deps.hudCanvas.hidden = phase === 'select' || phase === 'loading';
+    deps.hudCanvas.hidden = phase === 'select' || phase === 'loading' || phase === 'recording';
     if (phase === 'select') renderSelect(el);
     else if (phase === 'loading') el.replaceChildren(h('p', { class: 'muted' }, t('warLoading')));
     else if (phase === 'fight') renderFight(el);
+    else if (phase === 'recording') renderRecording(el);
     else renderResult(el);
   }
 

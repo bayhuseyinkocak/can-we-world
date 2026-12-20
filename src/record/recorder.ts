@@ -1,0 +1,89 @@
+import { drawHud, type HudState } from '../war/hud';
+
+export const VIDEO_W = 1920;
+export const VIDEO_H = 1080;
+const FPS = 30;
+const BITRATE = 6_000_000;
+const MIMES = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+
+export interface Recorder {
+  /** The 1920×1080 canvas being recorded (also shown on screen while recording). */
+  canvas: HTMLCanvasElement;
+  ext: 'mp4' | 'webm';
+  /** Call right after the globe rendered: copies the frame and draws the HUD on top. */
+  frame(hud: HudState): void;
+  stop(): Promise<Blob>;
+  cancel(): void;
+}
+
+export function pickMime(isSupported: (t: string) => boolean): { mime: string; ext: 'mp4' | 'webm' } | null {
+  for (const mime of MIMES) if (isSupported(mime)) return { mime, ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm' };
+  return null;
+}
+
+export function videoFileName(a: string, b: string, date: Date, ext: string): string {
+  const d = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+  return `can-we-world_${a}-vs-${b}_${d}.${ext}`;
+}
+
+/** Records the globe canvas plus HUD into a fixed-size video. Null when this browser cannot record. */
+export function createRecorder(source: HTMLCanvasElement): Recorder | null {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const picked = pickMime((t) => MediaRecorder.isTypeSupported(t));
+  if (!picked) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = VIDEO_W;
+  canvas.height = VIDEO_H;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#06121f';
+  ctx.fillRect(0, 0, VIDEO_W, VIDEO_H);
+  const stream = canvas.captureStream(FPS);
+  const rec = new MediaRecorder(stream, { mimeType: picked.mime, videoBitsPerSecond: BITRATE });
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.start(1000);
+  const end = () => stream.getTracks().forEach((t) => t.stop());
+  return {
+    canvas,
+    ext: picked.ext,
+    frame(hud) {
+      ctx.drawImage(source, 0, 0, VIDEO_W, VIDEO_H);
+      drawHud(ctx, VIDEO_W, VIDEO_H, hud);
+    },
+    stop() {
+      return new Promise((resolve) => {
+        rec.onstop = () => {
+          end();
+          resolve(new Blob(chunks, { type: picked.mime.split(';')[0] }));
+        };
+        rec.stop();
+      });
+    },
+    cancel() {
+      rec.onstop = end;
+      if (rec.state !== 'inactive') rec.stop();
+    },
+  };
+}
+
+/** Opens the share sheet with the video when the browser can share files, otherwise downloads it. */
+export async function deliver(blob: Blob, filename: string, nav: Navigator = navigator): Promise<'shared' | 'downloaded'> {
+  const file = new File([blob], filename, { type: blob.type });
+  if (nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({ files: [file] });
+      return 'shared';
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'shared';
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return 'downloaded';
+}

@@ -36,6 +36,8 @@ function setup() {
     globe: {
       onFrame: (cb) => { frame = cb; return () => { frame = null; }; },
       onTap: (cb) => { tap = cb; return () => { tap = null; }; },
+      onAfterRender: () => () => {},
+      setFixedSize: () => {},
       fitBox: () => Promise.resolve(),
       flyTo: () => Promise.resolve(),
     },
@@ -45,7 +47,8 @@ function setup() {
     estimate: () => 0.73,
     createOverlay: () => overlay,
     loadFlag: () => Promise.resolve(null),
-    onRecord: vi.fn(),
+    startRecording: () => null,
+    deliver: vi.fn(),
   };
   const war = mountWarScreen(deps);
   war.mount(el);

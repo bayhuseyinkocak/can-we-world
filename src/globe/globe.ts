@@ -21,6 +21,7 @@ export class Globe {
   readonly earth: Mesh<SphereGeometry, MeshBasicMaterial>;
   private tapListeners = new Set<(lonLat: LonLat | null) => void>();
   private frameListeners = new Set<(dt: number) => void>();
+  private afterListeners = new Set<() => void>();
   private anim: { from: Vector3; to: Vector3; fromD: number; toD: number; t0: number; ms: number; done: () => void } | null = null;
   private last = performance.now();
   private fixedSize: { w: number; h: number } | null = null;
@@ -73,6 +74,12 @@ export class Globe {
     return () => this.frameListeners.delete(cb);
   }
 
+  /** Called right after each render (the drawing buffer is still valid for drawImage). */
+  onAfterRender(cb: () => void): () => void {
+    this.afterListeners.add(cb);
+    return () => this.afterListeners.delete(cb);
+  }
+
   /** Animates the camera to look at lonLat from the given distance. */
   flyTo(lonLat: LonLat, distance: number, ms = 1200): Promise<void> {
     return new Promise((done) => {
@@ -96,6 +103,7 @@ export class Globe {
   /** Locks the drawing buffer to a fixed size (recording); null returns to following the element size. */
   setFixedSize(size: { w: number; h: number } | null) {
     this.fixedSize = size;
+    this.canvas.classList.toggle('fixed-size', !!size);
     this.resize();
   }
 
@@ -134,6 +142,7 @@ export class Globe {
     this.controls.update();
     for (const cb of this.frameListeners) cb(dt);
     this.renderer.render(this.scene, this.camera);
+    for (const cb of this.afterListeners) cb();
   }
 
   private setupTap() {
