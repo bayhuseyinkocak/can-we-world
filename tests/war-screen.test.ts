@@ -1,27 +1,13 @@
 import { fakeSound } from './helpers/fakeSound';
+import { chain } from './helpers/chain';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { setLang } from '../src/i18n/i18n';
-import type { Battlefield } from '../src/war/cells';
 import { mountWarScreen, type WarDeps } from '../src/war/warScreen';
 import type { CountryMeta, LonLat, Strength } from '../src/types';
 
 const countries: CountryMeta[] = JSON.parse(readFileSync('public/data/countries.json', 'utf8'));
 const strength: Record<string, Strength> = JSON.parse(readFileSync('public/data/strength.json', 'utf8'));
-
-function chain(nA: number, nB: number): Battlefield {
-  const n = nA + nB;
-  return {
-    res: 0,
-    cells: Array.from({ length: n }, (_, i) => String(i).padStart(6, '0')),
-    centers: Array.from({ length: n }, (_, i) => [i * 0.01, 0] as LonLat),
-    initialOwner: Uint8Array.from({ length: n }, (_, i) => (i < nA ? 0 : 1)),
-    neighbors: Array.from({ length: n }, (_, i) => Int32Array.from([i - 1, i + 1].filter((j) => j >= 0 && j < n))),
-    capitalIdx: [0, n - 1],
-    theater: null,
-    box: [[0, 0], [1, 1]],
-  };
-}
 
 function setup() {
   document.body.innerHTML = '<div id="panel"></div><canvas id="hud"></canvas>';
