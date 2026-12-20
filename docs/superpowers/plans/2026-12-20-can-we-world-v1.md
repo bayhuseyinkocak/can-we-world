@@ -74,7 +74,7 @@ tests/                 # Vitest, src yapısını izler
 
 ---
 
-### Görev 1: Proje iskeleti
+### Task 1: Proje iskeleti
 
 **Dosyalar:**
 - Oluştur: `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/main.ts`, `src/ui/styles.css`, `.gitignore`, `tests/smoke.test.ts`
@@ -92,7 +92,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 6:** `npm run dev` çalıştır, tarayıcı panelinde 1280×800 görünümde boş koyu sayfayı doğrula.
 - [ ] **Adım 7:** Commit: `chore: project scaffold`
 
-### Görev 2: Veri hazırlama script'i
+### Task 2: Veri hazırlama script'i
 
 **Dosyalar:**
 - Oluştur: `scripts/build-data.ts`, `scripts/un-members.ts`, `scripts/manual-values.ts`, `src/types.ts`
@@ -133,7 +133,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 4:** `npm run data && npm test -- data` → PASS.
 - [ ] **Adım 5:** Commit (üretilen veriler dahil): `feat: country, border and strength data`
 
-### Görev 3: Diller ve arama normalleştirme
+### Task 3: Diller ve arama normalleştirme
 
 **Dosyalar:**
 - Oluştur: `src/i18n/en.ts`, `src/i18n/de.ts`, `src/i18n/tr.ts`, `src/i18n/i18n.ts`, `src/i18n/normalize.ts`
@@ -164,7 +164,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 4:** `npm test -- i18n` → PASS.
 - [ ] **Adım 5:** Commit: `feat: i18n en/de/tr and diacritic-insensitive search`
 
-### Görev 4: Ziyaret deposu ve istatistik
+### Task 4: Ziyaret deposu ve istatistik
 
 **Dosyalar:**
 - Oluştur: `src/store/visited.ts`, `src/store/stats.ts`
@@ -187,7 +187,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 4:** `npm test -- store` → PASS.
 - [ ] **Adım 5:** Commit: `feat: visited store and continent stats`
 
-### Görev 5: Dünya dokusu (bayrakla doldurma)
+### Task 5: Dünya dokusu (bayrakla doldurma)
 
 **Dosyalar:**
 - Oluştur: `src/globe/project.ts`, `src/globe/flags.ts`, `src/globe/worldTexture.ts`, `src/data/load.ts`
@@ -226,7 +226,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 5:** Görsel kontrol için geçici bir `?debug=texture` sayfası yap: TR, CL, ID, RU, FJ, VA, FR işaretli dokuyu düz 2D olarak gösterir. Ekran görüntüsü al. Bayraklar şekle oturmalı, Rusya ve Fiji'de kesik olmamalı, Fransa'nın Guyana parçası ayrı doldurulmalı.
 - [ ] **Adım 6:** Commit: `feat: world texture with flag-filled countries`
 
-### Görev 6: 3D küre, dokunma ve ülke seçimi
+### Task 6: 3D küre, dokunma ve ülke seçimi
 
 **Dosyalar:**
 - Oluştur: `src/globe/globe.ts`, `src/globe/pick.ts`
@@ -263,7 +263,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 5:** Tarayıcı panelinde 1280×800 görünümde aç. Küre dönmeli, Türkiye'ye tıklayınca bayrağı dolmalı (geçici olarak doğrudan `toggleVisited`'a bağla). Ekran görüntüsü al.
 - [ ] **Adım 6:** Commit: `feat: interactive 3D globe with tap-to-mark`
 
-### Görev 7: Uygulama kabuğu: sekmeler, liste, istatistik, ayarlar
+### Task 7: Uygulama kabuğu: sekmeler, liste, istatistik, ayarlar
 
 **Dosyalar:**
 - Oluştur: `src/ui/shell.ts`, `src/ui/list.ts`, `src/ui/stats.ts`, `src/ui/settings.ts`
@@ -294,7 +294,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 5:** Tarayıcı panelinde 1280×800 ve 800×1280 görünümde üç ekranı gez, ekran görüntüsü al.
 - [ ] **Adım 6:** Commit: `feat: app shell with list, stats and settings`
 
-### Görev 8: Savaş: rastgele üreteç ve güç puanı
+### Task 8: Savaş: rastgele üreteç ve güç puanı
 
 **Dosyalar:**
 - Oluştur: `src/war/config.ts`, `src/war/rng.ts`, `src/war/strength.ts`
@@ -318,7 +318,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 4:** `npm test -- war-strength` → PASS.
 - [ ] **Adım 5:** Commit: `feat: seeded rng and strength score`
 
-### Görev 9: Savaş: hücreler, cephe sahası ve çıkarma bağlantıları
+### Task 9: Savaş: hücreler, cephe sahası ve çıkarma bağlantıları
 
 **Dosyalar:**
 - Oluştur: `src/war/cells.ts`
@@ -359,7 +359,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 4:** `npm test -- war-cells` → PASS. Her testin < 2 s sürdüğünü kontrol et.
 - [ ] **Adım 5:** Commit: `feat: battlefield cells with theater and landing links`
 
-### Görev 10: Savaş: simülasyon kuralları ve kabul testi
+### Task 10: Savaş: simülasyon kuralları ve kabul testi
 
 **Dosyalar:**
 - Oluştur: `src/war/sim.ts`, `src/war/estimate.ts`
@@ -397,7 +397,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 4:** `npm test -- war-sim` → PASS. Kabul testinin süresi < 20 s olmalı.
 - [ ] **Adım 5:** Commit: `feat: deterministic war simulation`
 
-### Görev 11: Savaş ekranı: seçim, izleme, sonuç
+### Task 11: Savaş ekranı: seçim, izleme, sonuç
 
 **Dosyalar:**
 - Oluştur: `src/globe/overlay.ts`, `src/war/hud.ts`, `src/war/warScreen.ts`
@@ -438,7 +438,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 5:** Tarayıcı panelinde TR–GR, RU–VA ve TR–BR savaşlarını izle, her birinden ekran görüntüsü al. Sınır ilerlemeli, bayraklar hücrelere oturmalı. Fps ölç (`renderer.info` + rAF sayacı) ve sonucu not et.
 - [ ] **Adım 6:** Commit: `feat: war screen with live battlefield`
 
-### Görev 12: Video kaydı ve paylaşım
+### Task 12: Video kaydı ve paylaşım
 
 **Dosyalar:**
 - Oluştur: `src/record/recorder.ts`
@@ -477,7 +477,7 @@ tests/                 # Vitest, src yapısını izler
 - [ ] **Adım 5:** Tarayıcı panelinde bir TR–GR kaydı al. İndirilen dosyanın süresini ve çözünürlüğünü `ffprobe` ile doğrula (1920×1080, süre ≈ savaş süresi + 3 s). Videodaki kazanan, ekrandakiyle aynı olmalı.
 - [ ] **Adım 6:** Commit: `feat: record and share war video`
 
-### Görev 13: PWA, çevrimdışı çalışma ve son doğrulama
+### Task 13: PWA, çevrimdışı çalışma ve son doğrulama
 
 **Dosyalar:**
 - Değiştir: `vite.config.ts`, `index.html`
