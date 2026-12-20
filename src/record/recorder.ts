@@ -12,8 +12,8 @@ export interface Recorder {
   /** The 1920×1080 canvas being recorded (also shown on screen while recording). */
   canvas: HTMLCanvasElement;
   ext: 'mp4' | 'webm';
-  /** Call right after the globe rendered: copies the frame and draws the HUD on top. */
-  frame(hud: HudState): void;
+  /** Call right after the globe rendered: copies the frame and draws the HUD (when given) and `over` on top. */
+  frame(hud: HudState | null, over?: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): void;
   stop(): Promise<Blob>;
   cancel(): void;
 }
@@ -51,9 +51,10 @@ export function createRecorder(source: HTMLCanvasElement, audio: MediaStream | n
   return {
     canvas,
     ext: picked.ext,
-    frame(hud) {
+    frame(hud, over) {
       ctx.drawImage(source, 0, 0, VIDEO_W, VIDEO_H);
-      drawHud(ctx, VIDEO_W, VIDEO_H, hud);
+      if (hud) drawHud(ctx, VIDEO_W, VIDEO_H, hud);
+      over?.(ctx, VIDEO_W, VIDEO_H);
     },
     stop() {
       return new Promise((resolve) => {

@@ -145,3 +145,27 @@ describe('recording with sound', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('recorder frame overlay', () => {
+  test('frame(null, over) draws the globe and the overlay but no HUD', async () => {
+    vi.resetModules();
+    const drawHud = vi.fn();
+    vi.doMock('../src/war/hud', () => ({ drawHud }));
+    const { createRecorder } = await import('../src/record/recorder');
+    const proto = HTMLCanvasElement.prototype as any;
+    proto.captureStream = () => ({ addTrack() {}, getTracks: () => [] });
+    const drawImage = vi.fn();
+    proto.getContext = () => ({ fillRect() {}, drawImage, set fillStyle(_v: string) {} });
+    vi.stubGlobal('MediaRecorder', class { static isTypeSupported = () => true; state = 'recording'; start() {} stop() {} });
+    const r = createRecorder(document.createElement('canvas'))!;
+    const over = vi.fn();
+    r.frame(null, over);
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(over).toHaveBeenCalledWith(expect.anything(), 1920, 1080);
+    expect(drawHud).not.toHaveBeenCalled();
+    r.frame({} as never);
+    expect(drawHud).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    vi.doUnmock('../src/war/hud');
+  });
+});
