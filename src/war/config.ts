@@ -1,0 +1,17 @@
+/** War tuning constants (design §6.6). */
+export const W_MIL = 0.5;
+export const W_GDP = 0.3;
+export const W_POP = 0.2;
+export const LUCK = 0.1;
+export const P_MIN = 0.02;
+export const P_MAX = 0.98;
+export const TICKS_PER_SEC = 10;
+export const TARGET_SECONDS = 45;
+export const MAX_TICKS = 1200;
+export const CELL_MIN = 1500;
+export const CELL_MAX = 3000;
+export const SMALL_MIN_CELLS = 30;
+export const THEATER_RATIO = 50;
+export const THEATER_FACTOR = 20;
+export const LOSE_SHARE = 0.03;
+export const CAPITAL_SHARE = 0.5;
