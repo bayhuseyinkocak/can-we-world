@@ -59,14 +59,14 @@ button:disabled { opacity: 0.45; }
 .war-results { margin: 8px 0; }
 .war-warn { color: #ff8a7a; }
 .war-start { width: 100%; height: 54px; margin-top: 8px; border: 0; border-radius: 16px; font-size: 17px; }
-.panel-war[data-phase="fight"], .panel-war[data-phase="result"], .panel-war[data-phase="loading"] { top: auto; bottom: calc(100px + var(--host-badge, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); height: auto; padding: 10px; overflow: visible; }
+body[data-war="fight"] .panel-war, body[data-war="result"] .panel-war, body[data-war="loading"] .panel-war { top: auto; bottom: calc(100px + var(--host-badge, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); height: auto; padding: 10px; overflow: visible; }
 .war-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .war-controls .war-mute { padding: 0 14px; font-size: 20px; }
 .war-controls button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: rgba(255,255,255,0.08); white-space: nowrap; }
 body[data-war="fight"] .topbar, body[data-war="result"] .topbar, body[data-war="recording"] .topbar { display: none; }
 #globe.fixed-size { object-fit: contain; }
 .rec-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; }
-.panel-war[data-phase="recording"] { top: auto; bottom: calc(100px + var(--host-badge, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: auto; height: auto; padding: 10px; overflow: visible; }
+body[data-war="recording"] .panel-war { top: auto; bottom: calc(100px + var(--host-badge, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: auto; height: auto; padding: 10px; overflow: visible; }
 .rec-progress { display: flex; align-items: center; padding: 0 14px; color: #ff6b5b; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .war-notice { margin: 8px 4px 0; text-align: center; color: var(--accent); }
 @media (max-width: 600px) {
@@ -94,3 +94,18 @@ body[data-war="fight"] .topbar, body[data-war="result"] .topbar, body[data-war="
 .bracket-champion { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; padding: 10px; border-radius: 14px; background: rgba(245,185,66,0.15); font-size: 18px; }
 .bracket-champion img { width: 48px; height: 34px; border-radius: 4px; object-fit: cover; }
 .bracket-cup { font-size: 30px; }
+
+/* ---------- war mode switch ---------- */
+.war-mode { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; border-radius: 14px; background: rgba(255,255,255,0.06); }
+.war-mode button { flex: 1; padding: 8px; border-radius: 10px; }
+.war-mode button.active { background: rgba(255,255,255,0.16); font-weight: 700; }
+body[data-war]:not([data-war="select"]) .war-mode { display: none; }
+.seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.seg button.active { background: rgba(245,185,66,0.25); }
+.t-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.t-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 10px; font-size: 13px; }
+.t-chip img { width: 22px; height: 16px; border-radius: 2px; object-fit: cover; }
+.t-continent { margin: 6px 0; padding: 8px; border-radius: 10px; }
+.t-watch-sheet { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.08); font-size: 13px; }
+.t-watch-sheet span { flex: 1; }
+.t-round { font-size: 13px; padding: 0 4px; }

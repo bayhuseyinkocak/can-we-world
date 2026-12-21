@@ -12,6 +12,9 @@ import { WarOverlay } from './globe/overlay';
 import { buildBattlefield } from './war/cells';
 import { estimateWinChance } from './war/estimate';
 import { mountWarScreen } from './war/warScreen';
+import { mountWarTab } from './war/warTab';
+import { createWarPlayer } from './war/player';
+import { mountTournamentScreen } from './tournament/tournamentScreen';
 import { createRecorder, deliver } from './record/recorder';
 import { AudioEngine } from './audio/engine';
 import { createWarSound } from './audio/warSound';
@@ -42,26 +45,43 @@ async function start() {
       return r.arrayBuffer();
     }),
   );
+  const hudCanvas = document.getElementById('hud') as HTMLCanvasElement;
+  const build = (a: string, b: string) => buildBattlefield(data.features.get(a)!, data.features.get(b)!, data.byCode.get(a)!.capital, data.byCode.get(b)!.capital);
+  const playerDeps = {
+    byCode: data.byCode,
+    globe,
+    hudCanvas,
+    createOverlay: (bf: ReturnType<typeof buildBattlefield>, flags: [HTMLImageElement | null, HTMLImageElement | null]) => new WarOverlay(globe.scene, bf, flags),
+    loadFlag: (code: string) => getFlag(code).catch(() => null),
+    startRecording: () => createRecorder(globe.canvas, sound.recordStream()),
+    sound,
+  };
   const war = mountWarScreen({
+    ...playerDeps,
+    countries: data.countries,
+    strength: data.strength,
+    pickCountry: (ll) => countryAt(ll, index),
+    build,
+    estimate: (bf, pA) => estimateWinChance(bf, pA),
+    deliver: (blob, name) => deliver(blob, name),
+  });
+  const tournament = mountTournamentScreen({
     countries: data.countries,
     byCode: data.byCode,
     strength: data.strength,
-    globe,
-    hudCanvas: document.getElementById('hud') as HTMLCanvasElement,
-    pickCountry: (ll) => countryAt(ll, index),
-    build: (a, b) => buildBattlefield(data.features.get(a)!, data.features.get(b)!, data.byCode.get(a)!.capital, data.byCode.get(b)!.capital),
-    estimate: (bf, pA) => estimateWinChance(bf, pA),
-    createOverlay: (bf, flags) => new WarOverlay(globe.scene, bf, flags),
-    loadFlag: (code) => getFlag(code).catch(() => null),
-    startRecording: () => createRecorder(globe.canvas, sound.recordStream()),
-    deliver: (blob, name) => deliver(blob, name),
+    build,
+    player: (on) => createWarPlayer(playerDeps, on),
     sound,
+    deliver: (blob, name) => deliver(blob, name),
+    loadFlag: playerDeps.loadFlag,
+    hudCanvas,
   });
+  const warTab = mountWarTab(war, tournament);
   const shell = mountShell(document.getElementById('ui')!, {
     countries: data.countries,
     getVisited: () => visited,
     onToggle: (code) => void toggle(code),
-    mountWar: (el) => war.mount(el),
+    mountWar: (el) => warTab.mount(el),
     settings: {
       sound: {
         get: () => engine.settings,
@@ -76,7 +96,7 @@ async function start() {
       },
     },
     onTabChange: (tab) => {
-      if (tab !== 'war') war.leave();
+      if (tab !== 'war') warTab.leave();
     },
   });
   onVisitedChange((v) => {
@@ -88,7 +108,7 @@ async function start() {
     const code = ll && countryAt(ll, index);
     if (code) void toggle(code);
   });
-  Object.assign(window, { __globe: globe, __tex: tex, __shell: shell, __war: war });
+  Object.assign(window, { __globe: globe, __tex: tex, __shell: shell, __war: war, __tournament: tournament, __warTab: warTab });
 }
 
 watchHostBadge();
