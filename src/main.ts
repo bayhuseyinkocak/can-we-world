@@ -9,7 +9,7 @@ import { loadVisited, onVisitedChange, toggleVisited } from './store/visited';
 import { mountShell } from './ui/shell';
 import { getFlag } from './globe/flags';
 import { WarOverlay } from './globe/overlay';
-import { buildBattlefield } from './war/cells';
+import { buildAllianceBattlefield, buildBattlefield } from './war/cells';
 import { estimateWinChance } from './war/estimate';
 import { mountWarScreen } from './war/warScreen';
 import { mountWarTab } from './war/warTab';
@@ -62,9 +62,23 @@ async function start() {
     strength: data.strength,
     pickCountry: (ll) => countryAt(ll, index),
     build,
-    estimate: (bf, pA) => estimateWinChance(bf, pA),
+    estimate: (bf, pA, scores, runs) => estimateWinChance(bf, pA, runs, scores),
     deliver: (blob, name) => deliver(blob, name),
   });
+  const ally = (code: string) => ({ code, feature: data.features.get(code)!, capital: data.byCode.get(code)!.capital });
+  const alliance = mountWarScreen(
+    {
+      ...playerDeps,
+      countries: data.countries,
+      strength: data.strength,
+      pickCountry: (ll) => countryAt(ll, index),
+      build,
+      buildAlliance: (sides) => buildAllianceBattlefield([sides[0].map(ally), sides[1].map(ally)]),
+      estimate: (bf, pA, scores, runs) => estimateWinChance(bf, pA, runs, scores),
+      deliver: (blob, name) => deliver(blob, name),
+    },
+    { maxPerSide: 3 },
+  );
   const tournament = mountTournamentScreen({
     countries: data.countries,
     byCode: data.byCode,
@@ -76,7 +90,7 @@ async function start() {
     loadFlag: playerDeps.loadFlag,
     hudCanvas,
   });
-  const warTab = mountWarTab(war, tournament);
+  const warTab = mountWarTab(war, tournament, alliance);
   const shell = mountShell(document.getElementById('ui')!, {
     countries: data.countries,
     getVisited: () => visited,
@@ -108,7 +122,7 @@ async function start() {
     const code = ll && countryAt(ll, index);
     if (code) void toggle(code);
   });
-  Object.assign(window, { __globe: globe, __tex: tex, __shell: shell, __war: war, __tournament: tournament, __warTab: warTab });
+  Object.assign(window, { __globe: globe, __tex: tex, __shell: shell, __war: war, __tournament: tournament, __alliance: alliance, __warTab: warTab });
 }
 
 watchHostBadge();
