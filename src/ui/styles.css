@@ -58,7 +58,7 @@ button:disabled { opacity: 0.45; }
 .war-chance { color: var(--accent); font-weight: 600; }
 .war-results { margin: 8px 0; }
 .war-warn { color: #ff8a7a; }
-.ally-side { min-height: 150px; cursor: pointer; justify-content: flex-start; }
+.ally-side { min-width: 0; min-height: 150px; cursor: pointer; justify-content: flex-start; }
 .ally-chip { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 4px 4px 4px 6px; border-radius: 10px; background: rgba(255,255,255,0.06); text-align: left; }
 .ally-chip img { width: 32px; height: 24px; border-radius: 4px; flex: none; }
 .ally-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }

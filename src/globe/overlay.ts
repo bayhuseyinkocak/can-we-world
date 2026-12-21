@@ -1,4 +1,5 @@
 import { cellToBoundary } from 'h3-js';
+import { geoBounds } from 'd3-geo';
 import { CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, SphereGeometry, SRGBColorSpace } from 'three';
 import type { Battlefield } from '../war/cells';
 import { coverFit, type Rect } from './project';
@@ -13,6 +14,29 @@ export function isFrontCell(i: number, neighbors: Int32Array[], member: ArrayLik
   const s = sideOf[member[i]];
   for (const j of neighbors[i]) if (sideOf[member[j]] !== s) return true;
   return false;
+}
+
+/**
+ * Each alliance member's home box: the lon/lat bounds of its biggest connected piece of starting land, so its flag
+ * sits on its mainland (France, not France plus French Guiana).
+ */
+export function memberHomeBoxes(bf: Battlefield): [[number, number], [number, number]][] {
+  const im = bf.alliance!.initialMember;
+  const best: number[][] = bf.alliance!.codes.map(() => []);
+  const seen = new Uint8Array(im.length);
+  for (let s = 0; s < im.length; s++) {
+    if (seen[s]) continue;
+    const piece: number[] = [];
+    const stack = [s];
+    seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop()!;
+      piece.push(i);
+      for (const j of bf.neighbors[i]) if (!seen[j] && im[j] === im[i]) { seen[j] = 1; stack.push(j); }
+    }
+    if (piece.length > best[im[s]].length) best[im[s]] = piece;
+  }
+  return best.map((piece) => geoBounds({ type: 'MultiPoint', coordinates: piece.map((i) => bf.centers[i]) }) as [[number, number], [number, number]]);
 }
 
 /** Fill colours for members without a flag image, by position within their side. */
@@ -35,6 +59,8 @@ export class WarOverlay {
   private flagRects: Rect[];
   private sideOf: ArrayLike<number>;
   private fallback: string[];
+  /** Alliance wars: each member's flag as a pattern anchored on its home box, so captured land continues it. */
+  private patterns: (CanvasPattern | null)[] = [];
 
   constructor(
     private scene: { add(m: Mesh): void; remove(m: Mesh): void },
@@ -66,7 +92,23 @@ export class WarOverlay {
       return p;
     });
     const box: Rect = { x: 0, y: 0, width: this.canvas.width, height: this.canvas.height };
-    this.flagRects = flags.map((f) => coverFit({ w: f?.naturalWidth || 640, h: f?.naturalHeight || 480 }, box, FLAG_STRETCH));
+    const size = (f: HTMLImageElement | null) => ({ w: f?.naturalWidth || 640, h: f?.naturalHeight || 480 });
+    this.flagRects = flags.map((f) => coverFit(size(f), box, FLAG_STRETCH));
+    if (bf.alliance) {
+      memberHomeBoxes(bf).forEach(([[hw, hs], [he, hn]], m) => {
+        const [x1, y1] = this.toPx(hw, hn);
+        const [x2, y2] = this.toPx(he, hs);
+        // Half a cell of margin, so a one-cell-wide home still gets a readable flag.
+        const pad = 6;
+        this.flagRects[m] = coverFit(size(flags[m]), { x: x1 - pad, y: y1 - pad, width: Math.max(1, x2 - x1) + 2 * pad, height: Math.max(1, y2 - y1) + 2 * pad }, FLAG_STRETCH);
+      });
+      this.patterns = flags.map((f, m) => {
+        const pat = f ? this.ctx.createPattern(f, 'repeat') : null;
+        const r = this.flagRects[m];
+        pat?.setTransform(new DOMMatrix().translateSelf(r.x, r.y).scaleSelf(r.width / size(f).w, r.height / size(f).h));
+        return pat;
+      });
+    }
     this.sideOf = bf.alliance?.side ?? [0, 1];
     const seen = [0, 0];
     this.fallback = flags.map((_, m) => FALLBACK[this.sideOf[m]][seen[this.sideOf[m]]++ % 3]);
@@ -117,7 +159,11 @@ export class WarOverlay {
     const img = this.flags[m];
     ctx.save();
     ctx.clip(this.paths[i]);
-    if (img) {
+    const pat = this.patterns[m];
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    } else if (img) {
       const r = this.flagRects[m];
       ctx.drawImage(img, r.x, r.y, r.width, r.height);
     } else {
