@@ -7,7 +7,7 @@ import type { Battlefield } from '../war/cells';
 import type { PlayerEvent, WarPlayer } from '../war/player';
 import { pairShare, worldMax } from '../war/strength';
 import type { WarDeps } from '../war/warScreen';
-import { drawBracket, nextMatch, roundKey, type Size, type Tournament } from './bracket';
+import { champion, drawBracket, nextMatch, roundKey, setResult, type Size, type Tournament } from './bracket';
 import { renderBracket, revealOrder } from './bracketView';
 import { continentsWithAtLeast, fillRandom, pickContinent, pickRandom, pickStrongest } from './pick';
 import { resolveQuickRounds } from './quick';
@@ -28,6 +28,8 @@ export interface TournamentDeps {
   /** Milliseconds between two revealed quick matches. */
   revealMs?: number;
   confirm?: (msg: string) => boolean;
+  /** The war HUD canvas: shown while a match is on screen. */
+  hudCanvas?: HTMLCanvasElement;
 }
 
 export type TPhase = 'setup' | 'draw' | 'preparing' | 'bracket' | 'watch' | 'result' | 'recording';
@@ -61,6 +63,72 @@ export function mountTournamentScreen(deps: TournamentDeps) {
   /** Bumped when the screen is left or a new step starts: an async step that resumes with an old value gives up. */
   let run = 0;
   const fields = new Map<string, Battlefield>();
+  /** The match on screen; `replay` matches never change the tournament. */
+  let watching: { r: number; m: number; replay: boolean } | null = null;
+  /** A decided match the user tapped, offering "Watch". */
+  let sheet: { r: number; m: number } | null = null;
+  let player: WarPlayer | null = null;
+  const getPlayer = () => (player ??= deps.player(onPlayer));
+
+  function onPlayer(e: PlayerEvent) {
+    if (e.type !== 'result' || !watching || phase !== 'watch') return;
+    if (!watching.replay) {
+      tour = setResult(tour!, watching.r, watching.m, { winner: e.winner, tick: e.tick, reason: e.reason });
+      saveTournament(tour, storage);
+      void prebuildNext();
+    }
+    phase = 'result';
+    render();
+  }
+
+  /** Starts a watched match, or a replay of a decided one. */
+  async function startMatch(r: number, m: number, replay: boolean) {
+    if (phase !== 'bracket' || !tour) return;
+    void deps.sound.unlock();
+    const { a, b, seed } = tour.rounds[r][m];
+    sheet = null;
+    notice = '';
+    let bf: Battlefield;
+    try {
+      bf = battlefield(a!, b!);
+    } catch (e) {
+      console.error(e);
+      notice = t('warError');
+      render();
+      return;
+    }
+    const my = ++run;
+    watching = { r, m, replay };
+    phase = 'watch';
+    render();
+    const res = await getPlayer().play({ a: a!, b: b!, bf, pA: pA(a!, b!), seed });
+    if (res !== 'started' && my === run && phase === 'watch') {
+      phase = 'bracket';
+      watching = null;
+      render();
+    }
+  }
+
+  function backToBracket() {
+    // The player keeps running in the background so the champion's anthem can finish; the next match stops it.
+    watching = null;
+    phase = 'bracket';
+    render();
+  }
+
+  function newTournament() {
+    if (!(deps.confirm ?? ((msg: string) => globalThis.confirm(msg)))(t('tNewConfirm'))) return;
+    run++;
+    player?.stop();
+    tour = null;
+    saveTournament(null, storage);
+    chosen = [];
+    source = null;
+    sheet = null;
+    notice = '';
+    phase = 'setup';
+    render();
+  }
 
   function battlefield(a: string, b: string): Battlefield {
     const key = `${a}|${b}`;
@@ -259,19 +327,85 @@ export function mountTournamentScreen(deps: TournamentDeps) {
 
   function renderBracketPhase(root: HTMLElement) {
     const next = nextMatch(tour!);
+    const champ = champion(tour!);
+    const revealing = hidden.size > 0;
     const controls: HTMLElement[] = [];
-    if (next && !hidden.size) {
+    if (next && !revealing) {
       const b = h('button', { class: 't-next primary', type: 'button' }, t('tNext', { round: t(roundKey(tour!, next.r)) }));
+      b.addEventListener('click', () => void startMatch(next.r, next.m, false));
       controls.push(b);
     }
-    const view = renderBracket(tour!, { name, hidden });
-    if (next && !hidden.size) view.querySelector(`.bracket-match[data-r="${next.r}"][data-m="${next.m}"]`)?.classList.add('next');
+    if (champ) {
+      const rec = h('button', { class: 't-record primary', type: 'button' }, t('warRecord'));
+      controls.push(rec);
+    }
+    if (!revealing) {
+      const nw = h('button', { class: 't-new', type: 'button' }, t('tNew'));
+      nw.addEventListener('click', newTournament);
+      controls.push(nw);
+    }
+    const view = renderBracket(tour!, {
+      name,
+      hidden,
+      onMatch: (r, m) => {
+        sheet = { r, m };
+        render();
+      },
+    });
+    if (next && !revealing) view.querySelector(`.bracket-match[data-r="${next.r}"][data-m="${next.m}"]`)?.classList.add('next');
+    let sheetEl: HTMLElement | string = '';
+    if (sheet) {
+      const { r, m } = sheet;
+      const match = tour!.rounds[r][m];
+      const watch = h('button', { class: 't-watch primary', type: 'button' }, t('tWatch'));
+      watch.addEventListener('click', () => void startMatch(r, m, true));
+      const close = h('button', { class: 't-sheet-close', type: 'button', 'aria-label': '×' }, '×');
+      close.addEventListener('click', () => {
+        sheet = null;
+        render();
+      });
+      sheetEl = h('div', { class: 't-watch-sheet' },
+        h('span', {}, `${t(roundKey(tour!, r))}: ${name(match.a!)} – ${name(match.b!)}`), watch, close);
+    }
     root.replaceChildren(
-      h('h2', {}, t('warModeTournament')),
+      h('h2', {}, champ ? t('tChampion', { name: name(champ) }) : t('warModeTournament')),
       view,
+      sheetEl,
       notice ? h('p', { class: 'war-notice' }, notice) : '',
       h('div', { class: 'war-controls' }, ...controls),
     );
+  }
+
+  function muteButton() {
+    const muted = deps.sound.muted();
+    const b = h('button', { class: 'war-mute', type: 'button', 'aria-label': t(muted ? 'soundOff' : 'soundOn') }, muted ? '🔇' : '🔊');
+    b.addEventListener('click', () => {
+      deps.sound.toggleMute();
+      render();
+    });
+    return b;
+  }
+
+  function renderWatch(root: HTMLElement) {
+    const p = getPlayer();
+    const label = h('span', { class: 't-round muted' }, t(roundKey(tour!, watching!.r)));
+    if (phase === 'watch') {
+      const speed = h('button', { class: 'war-speed', type: 'button' }, `${t('warSpeed')} ${p.speed()}×`);
+      speed.addEventListener('click', () => {
+        p.cycleSpeed();
+        render();
+      });
+      const pause = h('button', { class: 'war-pause', type: 'button' }, p.paused() ? t('warResume') : t('warPause'));
+      pause.addEventListener('click', () => {
+        p.togglePause();
+        render();
+      });
+      root.replaceChildren(h('div', { class: 'war-controls' }, label, speed, pause, muteButton()));
+    } else {
+      const back = h('button', { class: 't-back primary', type: 'button' }, t('tBack'));
+      back.addEventListener('click', backToBracket);
+      root.replaceChildren(h('div', { class: 'war-controls' }, label, back, muteButton()));
+    }
   }
 
   function render() {
@@ -280,9 +414,11 @@ export function mountTournamentScreen(deps: TournamentDeps) {
     el.dataset.phase = warPhase;
     el.dataset.tphase = phase;
     document.body.dataset.war = warPhase;
+    if (deps.hudCanvas) deps.hudCanvas.hidden = warPhase === 'select';
     if (phase === 'setup') renderSetup(el);
     else if (phase === 'draw') renderDraw(el);
     else if (phase === 'preparing') renderPreparing(el);
+    else if (phase === 'watch' || phase === 'result') renderWatch(el);
     else renderBracketPhase(el);
   }
 
@@ -294,6 +430,11 @@ export function mountTournamentScreen(deps: TournamentDeps) {
     /** Called when the user leaves the War tab or switches to the single war. */
     leave() {
       run++;
+      player?.stop();
+      if (deps.hudCanvas) deps.hudCanvas.hidden = true;
+      if (phase === 'watch' || phase === 'result' || phase === 'recording') phase = 'bracket';
+      watching = null;
+      sheet = null;
       if (phase === 'preparing') phase = 'draw';
       if (phase === 'draw') {
         tour = null;

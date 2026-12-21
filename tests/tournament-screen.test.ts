@@ -190,3 +190,138 @@ describe('tournament setup and quick rounds', () => {
     expect(h.screen.phase()).toBe('setup');
   });
 });
+
+import { runToEnd } from '../src/war/sim';
+import { setResult } from '../src/tournament/bracket';
+
+/** Plays every remaining watched match through to the champion. */
+async function playAll(h: ReturnType<typeof harness>) {
+  for (let i = 0; i < 4 && h.q('.t-next'); i++) {
+    await h.click('.t-next');
+    await h.playOut('watch');
+    await h.click('.t-back');
+  }
+}
+
+describe('tournament watching, replay and champion', () => {
+  test('Next plays the semifinal like runToEnd with its seed, then Back shows the bracket', async () => {
+    const h = harness();
+    await toBracket(h);
+    const semi = h.screen.tournament()!.rounds[1][0];
+    await h.click('.t-next');
+    expect(h.sound.unlock).toHaveBeenCalled();
+    expect(h.screen.phase()).toBe('watch');
+    await h.playOut('watch');
+    expect(h.screen.phase()).toBe('result');
+    const got = h.screen.tournament()!.rounds[1][0];
+    const want = runToEnd(chain(20, 20), (await import('../src/war/strength')).pairShare(strength[semi.a!], strength[semi.b!], (await import('../src/war/strength')).worldMax(strength)), semi.seed);
+    expect(got.winner).toBe(want.winner);
+    expect(got.tick).toBe(want.tick);
+    expect(JSON.parse(h.storage.getItem(TOURNAMENT_KEY)!).rounds[1][0].winner).toBe(want.winner);
+    await h.click('.t-back');
+    expect(h.screen.phase()).toBe('bracket');
+    expect(h.screen.tournament()!.rounds[2][0].a).toBe(want.winner === 0 ? semi.a : semi.b);
+    expect(h.q('.t-next')!.textContent).toBe('Next: Semifinal');
+  });
+
+  test('a double tap on Next starts one match (review focus 3)', async () => {
+    const h = harness();
+    await toBracket(h);
+    h.createOverlay.mockClear();
+    const next = h.q('.t-next')!;
+    next.click();
+    next.click();
+    await tick();
+    await tick();
+    expect(h.createOverlay).toHaveBeenCalledTimes(1);
+  });
+
+  test('leaving mid-match stops the sound and the match restarts from the bracket (review focus 1)', async () => {
+    const h = harness();
+    await toBracket(h);
+    const before = JSON.stringify(h.screen.tournament());
+    await h.click('.t-next');
+    h.frames(20);
+    h.screen.leave();
+    expect(h.sound.end).toHaveBeenCalled();
+    expect(h.g.frames.size).toBe(0);
+    h.screen.mount(h.el);
+    expect(h.screen.phase()).toBe('bracket');
+    expect(JSON.stringify(h.screen.tournament())).toBe(before);
+    await h.click('.t-next');
+    expect(h.screen.phase()).toBe('watch');
+    expect(h.g.frames.size).toBe(1);
+  });
+
+  test('a battlefield that cannot be built shows the error and stays on the bracket (review focus 4)', async () => {
+    const h = harness();
+    await toBracket(h);
+    (h.deps.build as ReturnType<typeof vi.fn>).mockImplementation(() => { throw new Error('no battlefield'); });
+    const t = h.screen.tournament()!;
+    // Force a pair that is not cached yet.
+    h.screen.leave();
+    const h2 = harness({ build: vi.fn(() => { throw new Error('no battlefield'); }), storage: h.storage });
+    expect(h2.screen.phase()).toBe('bracket');
+    expect(h2.screen.tournament()).toEqual(t);
+    await h2.click('.t-next');
+    expect(h2.screen.phase()).toBe('bracket');
+    expect(h2.q('.war-notice')!.textContent).toBe('Could not prepare this war. Try another pair.');
+  });
+
+  test('a decided quick match can be replayed without changing the tournament', async () => {
+    const h = harness();
+    await toBracket(h);
+    const saved = h.storage.getItem(TOURNAMENT_KEY);
+    await h.click('.bracket-match.decided[data-r="0"][data-m="0"]');
+    expect(h.q('.t-watch')).not.toBeNull();
+    await h.click('.t-watch');
+    expect(h.screen.phase()).toBe('watch');
+    await h.playOut('watch');
+    expect(h.screen.phase()).toBe('result');
+    await h.click('.t-back');
+    expect(h.screen.phase()).toBe('bracket');
+    expect(h.storage.getItem(TOURNAMENT_KEY)).toBe(saved);
+  });
+
+  test('after the final the champion, Save video and New tournament appear', async () => {
+    const h = harness();
+    await toBracket(h);
+    await playAll(h);
+    const champ = h.screen.tournament()!.rounds[2][0];
+    const code = champ.winner === 0 ? champ.a : champ.b;
+    expect(h.q('.bracket-champion')).not.toBeNull();
+    expect(h.q('.t-record')).not.toBeNull();
+    expect(h.q('.t-new')).not.toBeNull();
+    expect(h.q('.t-next')).toBeNull();
+    expect(h.sound.winner).toHaveBeenLastCalledWith(code);
+  });
+
+  test('New tournament asks first; no keeps it, yes clears it', async () => {
+    const h = harness();
+    await toBracket(h);
+    await playAll(h);
+    (h.deps.confirm as ReturnType<typeof vi.fn>).mockReturnValueOnce(false);
+    await h.click('.t-new');
+    expect(h.screen.phase()).toBe('bracket');
+    expect(h.storage.getItem(TOURNAMENT_KEY)).not.toBeNull();
+    await h.click('.t-new');
+    expect(h.screen.phase()).toBe('setup');
+    expect(h.storage.getItem(TOURNAMENT_KEY)).toBeNull();
+    expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+  });
+
+  test('a saved tournament resumes on the bracket, and a language change keeps it', async () => {
+    const h = harness();
+    await toBracket(h);
+    let t = h.screen.tournament()!;
+    t = setResult(t, 1, 0, { winner: 0, tick: 10, reason: 'capital' });
+    h.storage.setItem(TOURNAMENT_KEY, JSON.stringify(t));
+    const h2 = harness({ storage: h.storage });
+    expect(h2.screen.phase()).toBe('bracket');
+    expect(h2.q('.bracket-match.next[data-r="1"][data-m="1"]')).not.toBeNull();
+    setLang('de');
+    h2.screen.mount(h2.el);
+    expect(h2.screen.phase()).toBe('bracket');
+    expect(h2.q('.t-next')!.textContent).toBe('Weiter: Halbfinale');
+  });
+});
