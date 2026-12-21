@@ -5,7 +5,7 @@ import { flagUrl, h } from '../ui/dom';
 import { countryName } from '../i18n/i18n';
 import type { Battlefield } from './cells';
 import { videoFileName, type Recorder } from '../record/recorder';
-import { pairShare, strengthScore, worldMax } from './strength';
+import { allianceShare, pairShare, strengthScore, worldMax } from './strength';
 import type { WarSound } from '../audio/warSound';
 import { createWarPlayer, type PlayerEvent } from './player';
 
@@ -28,7 +28,9 @@ export interface WarDeps {
   hudCanvas: HTMLCanvasElement;
   pickCountry: (ll: LonLat) => string | null;
   build: (a: string, b: string) => Battlefield;
-  estimate: (bf: Battlefield, pA: number) => number;
+  /** Alliance wars (maxPerSide 3): the battlefield for each side's members. */
+  buildAlliance?: (sides: [string[], string[]]) => Battlefield;
+  estimate: (bf: Battlefield, pA: number, scores?: number[], runs?: number) => number;
   createOverlay: (bf: Battlefield, flags: (HTMLImageElement | null)[]) => WarOverlayLike;
   loadFlag: (code: string) => Promise<HTMLImageElement | null>;
   /** Starts a recorder for the globe canvas; null when the browser cannot record video. */
@@ -38,15 +40,19 @@ export interface WarDeps {
 }
 
 const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
+/** Win-chance runs for an alliance war: its battlefields are up to 6000 cells, so 200 runs take seconds on a tablet. */
+const ALLIANCE_RUNS = 100;
 
-export function mountWarScreen(deps: WarDeps) {
+/** Single war (maxPerSide 1) or alliance war (1–3 per side, at least 3 in all). */
+export function mountWarScreen(deps: WarDeps, opts: { maxPerSide: 1 | 3 } = { maxPerSide: 1 }) {
   const max = worldMax(deps.strength);
+  const alliance = opts.maxPerSide > 1;
   let el: HTMLElement | null = null;
   let phase: WarPhase = 'select';
-  let slots: [string | null, string | null] = [null, null];
+  const sides: [string[], string[]] = [[], []];
   let active: 0 | 1 = 0;
   let query = '';
-  let prepared: { key: string; bf: Battlefield; pA: number; chance: number } | null = null;
+  let prepared: { key: string; bf: Battlefield; pA: number; chance: number; scores?: number[] } | null = null;
   let preparing = false;
   let seed = 0;
   let notice = '';
@@ -59,14 +65,36 @@ export function mountWarScreen(deps: WarDeps) {
     if (code) choose(code);
   });
 
-  const pairKey = () => `${slots[0]}|${slots[1]}`;
-  const ready = () => slots[0] !== null && slots[1] !== null && slots[0] !== slots[1];
+  const pairKey = () => `${sides[0].join(',')}|${sides[1].join(',')}`;
+  const total = () => sides[0].length + sides[1].length;
+  const ready = () =>
+    alliance
+      ? sides[0].length > 0 && sides[1].length > 0 && total() >= 3
+      : sides[0].length === 1 && sides[1].length === 1 && sides[0][0] !== sides[1][0];
 
   function choose(code: string) {
-    slots[active] = code;
-    if (slots[0] === null) active = 0;
-    else if (slots[1] === null) active = 1;
+    if (!alliance) {
+      sides[active] = [code];
+      if (!sides[0].length) active = 0;
+      else if (!sides[1].length) active = 1;
+    } else {
+      notice = '';
+      const other = (1 - active) as 0 | 1;
+      if (sides[0].includes(code) || sides[1].includes(code)) notice = t('warSameCountry');
+      else if (sides[active].length < opts.maxPerSide) sides[active].push(code);
+      else if (sides[other].length < opts.maxPerSide) sides[other].push(code);
+    }
     query = '';
+    render();
+    void prepare();
+  }
+
+  function remove(code: string) {
+    for (const sd of sides) {
+      const i = sd.indexOf(code);
+      if (i >= 0) sd.splice(i, 1);
+    }
+    notice = '';
     render();
     void prepare();
   }
@@ -77,15 +105,25 @@ export function mountWarScreen(deps: WarDeps) {
     notice = '';
     render();
     await yieldUi();
-    const [a, b] = slots as [string, string];
+    const key = pairKey();
+    const picked: [string[], string[]] = [[...sides[0]], [...sides[1]]];
     try {
-      const bf = deps.build(a, b);
-      const pA = pairShare(deps.strength[a], deps.strength[b], max);
-      const chance = deps.estimate(bf, pA);
-      if (`${a}|${b}` === pairKey()) prepared = { key: pairKey(), bf, pA, chance };
+      if (alliance) {
+        const bf = deps.buildAlliance!(picked);
+        const scores = [...picked[0], ...picked[1]].map((c) => strengthScore(deps.strength[c], max));
+        const pA = allianceShare(scores.slice(0, picked[0].length), scores.slice(picked[0].length));
+        const chance = deps.estimate(bf, pA, scores, ALLIANCE_RUNS);
+        if (key === pairKey()) prepared = { key, bf, pA, chance, scores };
+      } else {
+        const [[a], [b]] = picked;
+        const bf = deps.build(a, b);
+        const pA = pairShare(deps.strength[a], deps.strength[b], max);
+        const chance = deps.estimate(bf, pA);
+        if (key === pairKey()) prepared = { key, bf, pA, chance };
+      }
     } catch (e) {
       console.error(e);
-      if (`${a}|${b}` === pairKey()) notice = t('warError');
+      if (key === pairKey()) notice = t('warError');
     } finally {
       preparing = false;
     }
@@ -103,8 +141,7 @@ export function mountWarScreen(deps: WarDeps) {
       if (phase !== 'recording') return;
       phase = 'result';
       if (e.type === 'recorded') {
-        const [a, b] = slots as [string, string];
-        video = { blob: e.blob, name: videoFileName(a, b, new Date(), e.ext) };
+        video = { blob: e.blob, name: alliance ? videoFileName(sides[0], sides[1], new Date(), e.ext) : videoFileName(sides[0][0], sides[1][0], new Date(), e.ext) };
       } else notice = t('recUnsupported');
     }
     render();
@@ -118,8 +155,11 @@ export function mountWarScreen(deps: WarDeps) {
     phase = record ? 'recording' : 'loading';
     render();
     if (!reuseSeed) seed = Date.now() >>> 0;
-    const [a, b] = slots as [string, string];
-    const res = await player.play({ a, b, bf: prepared.bf, pA: prepared.pA, seed }, { record, onProgress: updateProgress });
+    const p = prepared;
+    const res = await player.play(
+      { a: sides[0][0], b: sides[1][0], bf: p.bf, pA: p.pA, seed, ...(alliance ? { sides: [[...sides[0]], [...sides[1]]] as [string[], string[]], scores: p.scores } : {}) },
+      { record, onProgress: updateProgress },
+    );
     if (res === 'unsupported') {
       phase = before;
       notice = t('recUnsupported');
@@ -153,7 +193,7 @@ export function mountWarScreen(deps: WarDeps) {
 
   // ---------- panel rendering ----------
   function slotCard(i: 0 | 1) {
-    const code = slots[i];
+    const code = sides[i][0] ?? null;
     const c = code ? deps.byCode.get(code)! : null;
     const info: (Node | string)[] = [];
     if (c && prepared && prepared.key === pairKey()) {
@@ -194,7 +234,7 @@ export function mountWarScreen(deps: WarDeps) {
       if (b?.dataset.code) choose(b.dataset.code);
     });
     drawResults();
-    const same = slots[0] !== null && slots[0] === slots[1];
+    const same = !alliance && sides[0].length === 1 && sides[0][0] === sides[1][0];
     const startBtn = h('button', { class: 'war-start primary', type: 'button' }, preparing ? t('warLoading') : t('warStart'));
     startBtn.disabled = !ready() || preparing || prepared?.key !== pairKey();
     startBtn.addEventListener('click', () => {
@@ -203,13 +243,47 @@ export function mountWarScreen(deps: WarDeps) {
     });
     root.replaceChildren(
       h('h2', {}, t('tabWar')),
-      h('div', { class: 'war-slots' }, slotCard(0), h('span', { class: 'war-vs' }, 'vs'), slotCard(1)),
+      alliance
+        ? h('div', { class: 'war-slots ally-sides' }, allySide(0), h('span', { class: 'war-vs' }, 'vs'), allySide(1))
+        : h('div', { class: 'war-slots' }, slotCard(0), h('span', { class: 'war-vs' }, 'vs'), slotCard(1)),
       input,
       results,
       same ? h('p', { class: 'war-warn' }, t('warSameCountry')) : '',
       notice ? h('p', { class: 'war-notice' }, notice) : '',
       startBtn,
+      alliance && !ready() ? h('p', { class: 'war-hint muted' }, t('allyNeedThree')) : '',
     );
+  }
+
+  /** Alliance side card: its members as removable chips, then the side's strength and win chance. */
+  function allySide(i: 0 | 1) {
+    const info: (Node | string)[] = [];
+    if (prepared && prepared.key === pairKey() && sides[i].length) {
+      const score = Math.round(sides[i].reduce((sum, c) => sum + strengthScore(deps.strength[c], max), 0) * 100);
+      const chance = Math.round((i === 0 ? prepared.chance : 1 - prepared.chance) * 100);
+      info.push(h('span', { class: 'war-strength' }, t('warStrength', { n: score })), h('span', { class: 'war-chance' }, t('warChance', { n: chance })));
+    }
+    const chips = sides[i].map((code) => {
+      const c = deps.byCode.get(code)!;
+      const x = h('button', { class: 'ally-remove', type: 'button', 'aria-label': '×' }, '×');
+      x.addEventListener('click', (e) => {
+        e.stopPropagation();
+        remove(code);
+      });
+      return h('span', { class: 'ally-chip', 'data-code': code }, h('img', { src: flagUrl(code), alt: '' }), h('span', { class: 'ally-name' }, countryName(c)), x);
+    });
+    const card = h('div', { class: `war-slot ally-side${active === i ? ' active' : ''}`, 'data-side': String(i), role: 'button', tabindex: '0' },
+      h('span', { class: 'war-slot-label' }, t(i === 0 ? 'warSelectA' : 'warSelectB')),
+      ...chips,
+      sides[i].length < opts.maxPerSide ? h('span', { class: 'ally-add muted' }, `+ ${t('allyAdd')}`) : '',
+      ...info,
+    );
+    card.addEventListener('click', () => {
+      active = i;
+      render();
+      el?.querySelector<HTMLInputElement>('.war-search')?.focus();
+    });
+    return card;
   }
 
   function muteButton() {
