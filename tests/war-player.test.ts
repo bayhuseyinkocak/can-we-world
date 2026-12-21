@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createWarPlayer, type PlayerDeps, type PlayerEvent, type PlayMatch } from '../src/war/player';
 import { runToEnd } from '../src/war/sim';
 import type { CountryMeta } from '../src/types';
-import { chain } from './helpers/chain';
+import { allianceChain, chain } from './helpers/chain';
+import { allianceShare } from '../src/war/strength';
+import type { HudState } from '../src/war/hud';
 import { fakeSound } from './helpers/fakeSound';
 
 const countries: CountryMeta[] = JSON.parse(readFileSync('public/data/countries.json', 'utf8'));
@@ -118,4 +120,42 @@ test('a recording with an outro draws it to the end and only then delivers the v
   const ts = draw.mock.calls.map((c) => c[3] as number);
   expect(Math.max(...ts)).toBeGreaterThanOrEqual(0.99);
   expect(rec.frame).toHaveBeenCalledWith(null, expect.any(Function));
+});
+
+describe('alliance matches', () => {
+  // tr (30) | az (10) | ir (30): Azerbaijan sits on the front, Iran is far stronger.
+  const bf = allianceChain([30, 10, 30], [0, 0, 1], ['tr', 'az', 'ir']);
+  const scores = [0.2, 0.1, 1];
+  const am: PlayMatch = { a: 'tr', b: 'ir', bf, pA: allianceShare([0.2, 0.1], [1]), seed: 99, sides: [['tr', 'az'], ['ir']], scores };
+
+  test('ends exactly like runToEnd with its scores, and the strongest standing winner plays its anthem', async () => {
+    const { player, events, frame, fly, deps, overlay } = harness();
+    void player.play(am);
+    await fly();
+    expect(deps.createOverlay).toHaveBeenCalledWith(bf, [null, null, null]);
+    frame(4000);
+    const want = runToEnd(bf, am.pA, am.seed, scores);
+    expect(events.filter((e) => e.type === 'result')).toEqual([{ type: 'result', winner: want.winner, tick: want.tick, reason: want.reason }]);
+    const alive = bf.alliance!.codes.map((c, m) => ({ c, m })).filter(({ m }) => want.alive[m] && bf.alliance!.side[m] === want.winner);
+    const best = alive.sort((x, y) => scores[y.m] - scores[x.m])[0].c;
+    expect(deps.sound.winner).toHaveBeenCalledWith(best);
+    expect(overlay.paint.mock.calls.at(-1)![0]).toEqual(want.member);
+  });
+
+  test('the HUD shows every member, and a fall banner names the fallen member', async () => {
+    const huds: HudState[] = [];
+    const rec = { canvas: document.createElement('canvas'), ext: 'mp4' as const, frame: vi.fn((hud: HudState | null) => { if (hud) huds.push(hud); }), stop: vi.fn(() => Promise.resolve(new Blob(['v']))), cancel: vi.fn() };
+    const { player, h, fly } = harness({ startRecording: () => rec });
+    void player.play(am, { record: true });
+    await fly();
+    for (let i = 0; i < 4000 && !rec.stop.mock.calls.length; i++) {
+      for (const f of [...h.frames]) f(0.1);
+      h.after?.();
+      await Promise.resolve();
+    }
+    expect(huds[0].allies!.map((s) => s.length)).toEqual([2, 1]);
+    expect(huds[0].names).toEqual(['Turkey +1', 'Iran']);
+    expect(huds.some((x) => x.banner?.text === 'Azerbaijan fell!')).toBe(true);
+    expect(huds.find((x) => x.banner)!.allies![0][1].alive).toBe(false);
+  });
 });

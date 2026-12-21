@@ -4,7 +4,7 @@ import type { WarSound } from '../audio/warSound';
 import { VIDEO_H, VIDEO_W, type Recorder } from '../record/recorder';
 import type { Battlefield } from './cells';
 import { TICKS_PER_SEC } from './config';
-import { drawHud, type HudState } from './hud';
+import { drawHud, type AllyChip, type HudState } from './hud';
 import { createSim, runToEnd, type EndReason, type SimState } from './sim';
 import type { WarDeps, WarGlobe } from './warScreen';
 
@@ -26,7 +26,19 @@ export interface PlayerDeps {
   sound: WarSound;
 }
 
-export interface PlayMatch { a: string; b: string; bf: Battlefield; pA: number; seed: number }
+export interface PlayMatch {
+  a: string;
+  b: string;
+  bf: Battlefield;
+  pA: number;
+  seed: number;
+  /** Alliance wars: each side's members in picked order (a and b are the first ones) and a score per member. */
+  sides?: [string[], string[]];
+  scores?: number[];
+}
+
+/** How long a "… fell!" banner stays. */
+export const BANNER_S = 2.5;
 
 /** Extra seconds at the end of a recording, drawn over the globe instead of the HUD. `t` runs 0..1. */
 export interface Outro { seconds: number; draw(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void }
@@ -44,7 +56,11 @@ export function createWarPlayer(deps: PlayerDeps, onEvent: (e: PlayerEvent) => v
   let match: PlayMatch | null = null;
   let sim: ReturnType<typeof createSim> | null = null;
   let overlay: ReturnType<WarDeps['createOverlay']> | null = null;
-  let flags: [HTMLImageElement | null, HTMLImageElement | null] = [null, null];
+  let flags: (HTMLImageElement | null)[] = [null, null];
+  let codes: string[] = [];
+  /** Fallen members waiting for their banner; the first one is showing for bannerS seconds. */
+  let banners: number[] = [];
+  let bannerS = 0;
   let speedIdx = 0;
   let paused = false;
   let acc = 0;
@@ -86,14 +102,17 @@ export function createWarPlayer(deps: PlayerDeps, onEvent: (e: PlayerEvent) => v
       const host = deps.hudCanvas.parentElement ?? document.body;
       host.insertBefore(r.canvas, deps.hudCanvas);
     }
-    flags = (await Promise.all([deps.loadFlag(m.a), deps.loadFlag(m.b)])) as [HTMLImageElement | null, HTMLImageElement | null];
+    codes = m.sides ? [...m.sides[0], ...m.sides[1]] : [m.a, m.b];
+    flags = await Promise.all(codes.map((c) => deps.loadFlag(c)));
     if (my !== run) return 'superseded';
     overlay = deps.createOverlay(m.bf, flags);
-    sim = createSim(m.bf, m.pA, m.seed);
+    sim = createSim(m.bf, m.pA, m.seed, m.scores);
     announced = false;
+    banners = [];
+    bannerS = 0;
     tailS = RESULT_ANIM_S;
     // runToEnd blocks the main thread for a moment: start the music after it.
-    if (rec) recTotalS = runToEnd(m.bf, m.pA, m.seed).tick / TICKS_PER_SEC + RESULT_ANIM_S;
+    if (rec) recTotalS = runToEnd(m.bf, m.pA, m.seed, m.scores).tick / TICKS_PER_SEC + RESULT_ANIM_S;
     deps.sound.begin(m.bf);
     acc = 0;
     resultT = 0;
@@ -118,15 +137,25 @@ export function createWarPlayer(deps: PlayerDeps, onEvent: (e: PlayerEvent) => v
 
   function frame(dt: number) {
     if (!sim || !match) return;
+    if (banners.length && !(paused && !rec)) {
+      bannerS += dt;
+      if (bannerS >= BANNER_S) {
+        banners.shift();
+        bannerS = 0;
+      }
+    }
     if (sim.state.winner === null) {
       if (paused && !rec) return drawHudFrame();
       acc += dt * TICKS_PER_SEC * (rec ? 1 : SPEEDS[speedIdx]);
       const changed: number[] = [];
       while (acc >= 1 && sim.state.winner === null) {
         acc -= 1;
-        changed.push(...sim.step().changed);
+        const st = sim.step();
+        changed.push(...st.changed);
+        // A fall that ends the war is told by the result instead.
+        if (st.winner === null) banners.push(...st.fallen);
       }
-      if (changed.length) overlay?.paint(sim.state.owner, changed);
+      if (changed.length) overlay?.paint(sim.state.member, changed);
       deps.sound.frame(sim.state, changed.length, performance.now() / 1000);
       if (sim.state.winner !== null && !announced) announceWinner(sim.state);
       swingCamera(dt);
@@ -145,7 +174,7 @@ export function createWarPlayer(deps: PlayerDeps, onEvent: (e: PlayerEvent) => v
     const warS = s.tick / TICKS_PER_SEC;
     const side = s.winner!;
     onEvent({ type: 'result', winner: side, tick: s.tick, reason: s.reason! });
-    void deps.sound.winner(side === 0 ? match!.a : match!.b).then((sec) => {
+    void deps.sound.winner(codes[leader(s, side)]).then((sec) => {
       if (my !== run) return;
       tailS = Math.min(MAX_TAIL_S, Math.max(RESULT_ANIM_S, sec + 0.5));
       if (rec) recTotalS = warS + tailS;
@@ -205,20 +234,51 @@ export function createWarPlayer(deps: PlayerDeps, onEvent: (e: PlayerEvent) => v
     return bf.centers[Math.max(0, i)];
   }
 
+  /** Member index on `side` to stand for it: the strongest standing one (on 1v1, the side itself). */
+  function leader(s: SimState, side: 0 | 1): number {
+    const bf = match!.bf;
+    if (!bf.alliance || !match!.scores) return side;
+    const sc = match!.scores;
+    let best = -1;
+    bf.alliance.side.forEach((sd, m) => {
+      if (sd === side && (best < 0 || (s.alive[m] && !s.alive[best]) || (s.alive[m] === s.alive[best] && sc[m] > sc[best]))) best = m;
+    });
+    return best;
+  }
+
   function hudState(s: SimState): HudState {
-    const names: [string, string] = [countryName(deps.byCode.get(match!.a)!), countryName(deps.byCode.get(match!.b)!)];
+    const name = (m: number) => countryName(deps.byCode.get(codes[m])!);
+    const ally = match!.bf.alliance;
+    const sideName = (side: 0 | 1): string => {
+      if (!ally) return name(side);
+      const own = [...ally.side.keys()].filter((m) => ally.side[m] === side);
+      return own.length > 1 ? t('allyTeam', { name: name(own[0]), n: own.length - 1 }) : name(own[0]);
+    };
+    const names: [string, string] = [sideName(0), sideName(1)];
     const reasonKey = s.reason === 'capital' ? 'warReasonCapital' : s.reason === 'wipeout' ? 'warReasonWipeout' : 'warReasonTimeout';
-    return {
-      flags,
+    let headline: string | undefined;
+    if (s.winner !== null) {
+      const many = ally ? ally.side.filter((sd) => sd === s.winner).length > 1 : false;
+      headline = many ? t('allyWins', { name: name(leader(s, s.winner)) }) : t('warWins', { name: names[s.winner] });
+    }
+    const hud: HudState = {
+      flags: [flags[leader(s, 0)], flags[leader(s, 1)]],
       names,
       share: s.share,
       phase: s.winner === null ? 'fight' : 'result',
       winner: s.winner ?? undefined,
-      headline: s.winner === null ? undefined : t('warWins', { name: names[s.winner] }),
+      headline,
       detail: s.winner === null ? undefined : `${t(reasonKey)} · ${t('warDuration', { n: Math.floor(s.tick / TICKS_PER_SEC) })}`,
       seconds: s.tick / TICKS_PER_SEC,
       resultT: resultT / RESULT_ANIM_S,
     };
+    if (ally) {
+      const chips: [AllyChip[], AllyChip[]] = [[], []];
+      ally.side.forEach((sd, m) => chips[sd].push({ flag: flags[m], alive: s.alive[m] }));
+      hud.allies = chips;
+    }
+    if (banners.length) hud.banner = { text: t('allyFell', { name: name(banners[0]) }), t: bannerS / BANNER_S };
+    return hud;
   }
 
   function drawHudFrame() {

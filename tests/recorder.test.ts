@@ -18,6 +18,7 @@ describe('pickMime', () => {
 describe('videoFileName', () => {
   test('format', () => {
     expect(videoFileName('tr', 'gr', new Date(2026, 11, 20), 'mp4')).toBe('can-we-world_tr-vs-gr_20261220.mp4');
+    expect(videoFileName(['tr', 'az'], ['ir'], new Date(2026, 11, 21), 'mp4')).toBe('can-we-world_tr-az-vs-ir_20261221.mp4');
   });
 });
 

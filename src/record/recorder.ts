@@ -23,9 +23,10 @@ export function pickMime(isSupported: (t: string) => boolean, withAudio = false)
   return null;
 }
 
-export function videoFileName(a: string, b: string, date: Date, ext: string): string {
+export function videoFileName(a: string | string[], b: string | string[], date: Date, ext: string): string {
+  const side = (x: string | string[]) => (Array.isArray(x) ? x.join('-') : x);
   const d = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
-  return `can-we-world_${a}-vs-${b}_${d}.${ext}`;
+  return `can-we-world_${side(a)}-vs-${side(b)}_${d}.${ext}`;
 }
 
 /** Records the globe canvas plus HUD (and the war sound, when given) into a fixed-size video. Null when this browser cannot record. */
