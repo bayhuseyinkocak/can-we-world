@@ -19,3 +19,10 @@ export function pairShare(a: Strength, b: Strength, max: WorldMax): number {
   const sb = strengthScore(b, max);
   return sa / (sa + sb);
 }
+
+/** Side A's share of an alliance war: the sum of its members' scores over everyone's. */
+export function allianceShare(scoresA: number[], scoresB: number[]): number {
+  const a = scoresA.reduce((s, x) => s + x, 0);
+  const b = scoresB.reduce((s, x) => s + x, 0);
+  return a / (a + b);
+}
