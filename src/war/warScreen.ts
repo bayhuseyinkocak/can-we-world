@@ -30,7 +30,7 @@ export interface WarDeps {
   build: (a: string, b: string) => Battlefield;
   /** Alliance wars (maxPerSide 3): the battlefield for each side's members. */
   buildAlliance?: (sides: [string[], string[]]) => Battlefield;
-  estimate: (bf: Battlefield, pA: number, scores?: number[], runs?: number) => number;
+  estimate: (bf: Battlefield, pA: number, scores?: number[], runs?: number, firstSeed?: number) => number;
   createOverlay: (bf: Battlefield, flags: (HTMLImageElement | null)[]) => WarOverlayLike;
   loadFlag: (code: string) => Promise<HTMLImageElement | null>;
   /** Starts a recorder for the globe canvas; null when the browser cannot record video. */
@@ -40,8 +40,12 @@ export interface WarDeps {
 }
 
 const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
-/** Win-chance runs for an alliance war: its battlefields are up to 6000 cells, so 200 runs take seconds on a tablet. */
+/**
+ * Win-chance runs for an alliance war: its battlefields are up to 6000 cells, so 200 runs take seconds on a tablet.
+ * They run in chunks, one per UI turn, and a chunk for picks that have since changed is never run.
+ */
 const ALLIANCE_RUNS = 100;
+const ALLIANCE_CHUNK = 10;
 
 /** Single war (maxPerSide 1) or alliance war (1–3 per side, at least 3 in all). */
 export function mountWarScreen(deps: WarDeps, opts: { maxPerSide: 1 | 3 } = { maxPerSide: 1 }) {
@@ -112,8 +116,12 @@ export function mountWarScreen(deps: WarDeps, opts: { maxPerSide: 1 | 3 } = { ma
         const bf = deps.buildAlliance!(picked);
         const scores = [...picked[0], ...picked[1]].map((c) => strengthScore(deps.strength[c], max));
         const pA = allianceShare(scores.slice(0, picked[0].length), scores.slice(picked[0].length));
-        const chance = deps.estimate(bf, pA, scores, ALLIANCE_RUNS);
-        if (key === pairKey()) prepared = { key, bf, pA, chance, scores };
+        let wins = 0;
+        for (let first = 1; first <= ALLIANCE_RUNS && key === pairKey(); first += ALLIANCE_CHUNK) {
+          wins += deps.estimate(bf, pA, scores, ALLIANCE_CHUNK, first) * ALLIANCE_CHUNK;
+          await yieldUi();
+        }
+        if (key === pairKey()) prepared = { key, bf, pA, chance: wins / ALLIANCE_RUNS, scores };
       } else {
         const [[a], [b]] = picked;
         const bf = deps.build(a, b);

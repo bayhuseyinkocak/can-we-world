@@ -8,6 +8,11 @@ export const P_MAX = 0.98;
 export const TICKS_PER_SEC = 10;
 export const TARGET_SECONDS = 45;
 export const MAX_TICKS = 1200;
+/**
+ * Alliance wars end by timeout sooner: on balanced sides every member has to fall on its own, which almost never
+ * happens before MAX_TICKS, so a balanced 2v2 or 3v3 would always run two minutes.
+ */
+export const ALLIANCE_MAX_TICKS = 600;
 export const CELL_MIN = 1500;
 export const CELL_MAX = 3000;
 /** H3 resolutions step ×7 in area, so the band above is a target: pick the resolution closest to its geometric mean, never above the hard cap. */

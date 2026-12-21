@@ -1,5 +1,5 @@
 import type { Battlefield } from './cells';
-import { CAPITAL_SHARE, EDGE_FLOOR, K_PROGRESS, LOSE_SHARE, LUCK, MAX_TICKS, P_MAX, P_MIN, TARGET_SECONDS, TICKS_PER_SEC } from './config';
+import { ALLIANCE_MAX_TICKS, CAPITAL_SHARE, EDGE_FLOOR, K_PROGRESS, LOSE_SHARE, LUCK, MAX_TICKS, P_MAX, P_MIN, TARGET_SECONDS, TICKS_PER_SEC } from './config';
 import { mulberry32 } from './rng';
 
 export type EndReason = 'capital' | 'wipeout' | 'timeout';
@@ -27,7 +27,7 @@ export interface SimState {
 /**
  * Deterministic war: each tick a few random front edges fight; A wins an edge with p = clamp(pA·(1+ε)), ε ∈ [−LUCK, LUCK] per tick.
  * Each member (on 1v1: each side) falls when its capital is taken and it holds < 50 % of its starting cells, or it holds < 3 %;
- * a side loses when all its members have fallen. After MAX_TICKS the bigger hold wins.
+ * a side loses when all its members have fallen. After MAX_TICKS (alliance wars: ALLIANCE_MAX_TICKS) the bigger hold wins.
  * In alliance wars a fallen member's cells go to the enemy, and pA is recomputed from the standing members' `scores`.
  */
 export function createSim(bf: Battlefield, pA: number, seed: number, scores?: number[]) {
@@ -42,6 +42,7 @@ export function createSim(bf: Battlefield, pA: number, seed: number, scores?: nu
   const initialM = new Array<number>(members).fill(0);
   for (const m of member) initialM[m]++;
   const countM = [...initialM];
+  const maxTicks = bf.alliance ? ALLIANCE_MAX_TICKS : MAX_TICKS;
   const initial: [number, number] = [0, 0];
   for (const o of owner) initial[o]++;
   const count: [number, number] = [initial[0], initial[1]];
@@ -108,7 +109,7 @@ export function createSim(bf: Battlefield, pA: number, seed: number, scores?: nu
       scores.forEach((sc, k) => { if (state.alive[k]) sum[sideOf[k]] += sc; });
       state.pA = sum[0] / (sum[0] + sum[1]);
     }
-    if (state.tick >= MAX_TICKS) end(state.hold[0] >= state.hold[1] ? 0 : 1, 'timeout');
+    if (state.tick >= maxTicks) end(state.hold[0] >= state.hold[1] ? 0 : 1, 'timeout');
   };
   /** A fallen member's cells go to the standing enemy that took most of its land (else the biggest standing enemy). */
   const handOver = (f: number) => {

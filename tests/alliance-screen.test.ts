@@ -19,7 +19,7 @@ function harness() {
   const h = { frames: new Set<(dt: number) => void>(), fitResolve: [] as (() => void)[], results: [] as unknown[] };
   const buildAlliance = vi.fn((sides: [string[], string[]]) =>
     allianceChain([...sides[0], ...sides[1]].map(() => 10), [...sides[0].map(() => 0 as const), ...sides[1].map(() => 1 as const)], [...sides[0], ...sides[1]]));
-  const estimate = vi.fn(() => 0.6);
+  const estimate = vi.fn((..._args: unknown[]) => 0.6);
   const deps: WarDeps = {
     countries, byCode: new Map(countries.map((c) => [c.code, c])), strength,
     globe: {
@@ -50,7 +50,9 @@ function harness() {
     i.value = q;
     i.dispatchEvent(new Event('input'));
     el.querySelector<HTMLElement>(`.war-result[data-code="${code}"]`)!.click();
-    await new Promise((r) => setTimeout(r, 20));
+    // Wait until preparing (10 estimate chunks, one per UI turn) has settled.
+    await vi.waitFor(() => expect(el.querySelector('.war-start')!.textContent).not.toBe('Preparing the battlefield…'), { timeout: 2000 });
+    await tick();
   };
   const chips = (s: 0 | 1) => [...side(s).querySelectorAll<HTMLElement>('.ally-chip')].map((c) => c.dataset.code);
   const start = () => el.querySelector<HTMLButtonElement>('.war-start')!;
@@ -93,6 +95,28 @@ describe('alliance selection', () => {
     expect(t.chips(0)).toEqual(['az']);
   });
 
+  test('changing the picks while the chance is computed drops the stale chunks (review I-2)', async () => {
+    const t = harness();
+    await t.add(0, 'turk', 'tr');
+    await t.add(0, 'azer', 'az');
+    // Pick the 3rd and 4th countries without waiting: the 4th lands while the first estimate is still running.
+    t.el.querySelector<HTMLElement>('.ally-side[data-side="1"]')!.click();
+    for (const [q, c] of [['iran', 'ir'], ['iraq', 'iq']]) {
+      const i = t.el.querySelector<HTMLInputElement>('.war-search')!;
+      i.value = q;
+      i.dispatchEvent(new Event('input'));
+      t.el.querySelector<HTMLElement>(`.war-result[data-code="${c}"]`)!.click();
+      await tick();
+      await tick();
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    const firstKey = t.estimate.mock.calls.filter((c) => (c[0] as { alliance: { codes: string[] } }).alliance.codes.length === 3).length;
+    expect(firstKey).toBeGreaterThan(0);
+    expect(firstKey).toBeLessThan(10);
+    expect(t.start().disabled).toBe(false);
+    expect(t.estimate.mock.calls.filter((c) => (c[0] as { alliance: { codes: string[] } }).alliance.codes.length === 4)).toHaveLength(10);
+  });
+
   test('one against one is not an alliance war', async () => {
     const t = harness();
     await t.add(0, 'turk', 'tr');
@@ -109,7 +133,8 @@ describe('alliance selection', () => {
     await t.add(1, 'iran', 'ir');
     const max = worldMax(strength);
     const scores = ['tr', 'az', 'ir'].map((c) => strengthScore(strength[c], max));
-    expect(t.estimate).toHaveBeenLastCalledWith(expect.anything(), expect.any(Number), scores, 100);
+    // 100 runs in 10 chunks of 10, one per UI turn (review I-2)
+    expect(t.estimate.mock.calls.map((c) => [c[2], c[3], c[4]])).toEqual(Array.from({ length: 10 }, (_, k) => [scores, 10, 1 + 10 * k]));
     const now = vi.spyOn(Date, 'now').mockReturnValue(12345);
     t.start().click();
     now.mockRestore();

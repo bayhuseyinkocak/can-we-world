@@ -62,7 +62,7 @@ async function start() {
     strength: data.strength,
     pickCountry: (ll) => countryAt(ll, index),
     build,
-    estimate: (bf, pA, scores, runs) => estimateWinChance(bf, pA, runs, scores),
+    estimate: (bf, pA, scores, runs, firstSeed) => estimateWinChance(bf, pA, runs, scores, firstSeed),
     deliver: (blob, name) => deliver(blob, name),
   });
   const ally = (code: string) => ({ code, feature: data.features.get(code)!, capital: data.byCode.get(code)!.capital });
@@ -74,7 +74,7 @@ async function start() {
       pickCountry: (ll) => countryAt(ll, index),
       build,
       buildAlliance: (sides) => buildAllianceBattlefield([sides[0].map(ally), sides[1].map(ally)]),
-      estimate: (bf, pA, scores, runs) => estimateWinChance(bf, pA, runs, scores),
+      estimate: (bf, pA, scores, runs, firstSeed) => estimateWinChance(bf, pA, runs, scores, firstSeed),
       deliver: (blob, name) => deliver(blob, name),
     },
     { maxPerSide: 3 },

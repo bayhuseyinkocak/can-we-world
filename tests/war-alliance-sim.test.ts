@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { parseData } from '../src/data/load';
 import { buildAllianceBattlefield } from '../src/war/cells';
-import { MAX_TICKS, TICKS_PER_SEC } from '../src/war/config';
+import { ALLIANCE_MAX_TICKS, MAX_TICKS, TICKS_PER_SEC } from '../src/war/config';
+import { estimateWinChance } from '../src/war/estimate';
 import { createSim, runToEnd } from '../src/war/sim';
 import { allianceShare, strengthScore, worldMax } from '../src/war/strength';
 import { allianceChain } from './helpers/chain';
@@ -114,5 +115,33 @@ describe('real alliance war', () => {
     const median = secs[10];
     expect(median).toBeGreaterThanOrEqual(25);
     expect(median).toBeLessThanOrEqual(75);
+  });
+});
+
+describe('review fixes', () => {
+  const read = (p: string) => JSON.parse(readFileSync(`public/data/${p}`, 'utf8'));
+  const data = parseData(read('countries.json'), read('borders.topo.json'), read('strength.json'));
+  const max = worldMax(data.strength);
+  const ally = (code: string) => ({ code, feature: data.features.get(code)!, capital: data.byCode.get(code)!.capital });
+
+  test('a balanced alliance war ends within a minute (I-1)', () => {
+    const bf = buildAllianceBattlefield([['gb', 'fr'].map(ally), ['de', 'it'].map(ally)]);
+    const scores = bf.alliance!.codes.map((c) => strengthScore(data.strength[c], max));
+    const pA = allianceShare(scores.slice(0, 2), scores.slice(2));
+    for (const s of seeds(5)) {
+      const st = runToEnd(bf, pA, s, scores);
+      expect(st.winner).not.toBeNull();
+      expect(st.tick / TICKS_PER_SEC).toBeLessThanOrEqual(ALLIANCE_MAX_TICKS / TICKS_PER_SEC);
+      expect(ALLIANCE_MAX_TICKS / TICKS_PER_SEC).toBeLessThanOrEqual(60);
+    }
+  });
+
+  test('the win chance can be computed in chunks with the same result (I-2)', () => {
+    const bf = allianceChain([20, 10, 20], [0, 0, 1]);
+    const scores = [0.5, 0.2, 0.6];
+    const pA = allianceShare([0.5, 0.2], [0.6]);
+    const whole = estimateWinChance(bf, pA, 40, scores);
+    const parts = [1, 11, 21, 31].map((first) => estimateWinChance(bf, pA, 10, scores, first));
+    expect(parts.reduce((a, b) => a + b, 0) / 4).toBeCloseTo(whole, 12);
   });
 });
