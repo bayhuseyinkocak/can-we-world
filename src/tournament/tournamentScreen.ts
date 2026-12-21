@@ -443,12 +443,13 @@ export function mountTournamentScreen(deps: TournamentDeps) {
       sheetEl = h('div', { class: 't-watch-sheet' },
         h('span', {}, `${t(roundKey(tour!, r))}: ${name(match.a!)} – ${name(match.b!)}`), watch, close);
     }
+    // Buttons above the bracket: a 16-country bracket is taller than the panel.
     root.replaceChildren(
       h('h2', {}, champ ? t('tChampion', { name: name(champ) }) : t('warModeTournament')),
-      view,
-      sheetEl,
+      h('div', { class: 'war-controls t-top-controls' }, ...controls),
       notice ? h('p', { class: 'war-notice' }, notice) : '',
-      h('div', { class: 'war-controls' }, ...controls),
+      sheetEl,
+      view,
     );
   }
 

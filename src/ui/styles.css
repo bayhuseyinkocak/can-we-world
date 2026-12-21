@@ -78,12 +78,12 @@ body[data-war="recording"] .panel-war { top: auto; bottom: calc(100px + var(--ho
 /* ---------- tournament bracket ---------- */
 .bracket-scroll { overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
 .bracket { display: flex; gap: 10px; min-width: max-content; }
-.bracket-round { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; min-width: 128px; }
-.bracket-match { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid transparent; transition: border-color 0.3s, background 0.3s; }
+.bracket-round { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; width: 132px; flex: none; }
+.bracket-match { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid transparent; transition: border-color 0.3s, background 0.3s; }
 .bracket-round.watched .bracket-match { border-color: rgba(245,185,66,0.35); }
 .bracket-match.decided { cursor: pointer; }
 .bracket-match.next { border-color: var(--accent, #f5b942); background: rgba(245,185,66,0.12); }
-.bracket-team { display: flex; align-items: center; gap: 6px; font-size: 12px; min-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bracket-team { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; min-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bracket-team img { width: 28px; height: 20px; border-radius: 3px; object-fit: cover; flex: none; }
 .bracket-empty { width: 28px; height: 20px; border-radius: 3px; background: rgba(255,255,255,0.08); display: inline-flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
 .bracket-name { overflow: hidden; text-overflow: ellipsis; }
@@ -109,3 +109,5 @@ body[data-war]:not([data-war="select"]) .war-mode { display: none; }
 .t-watch-sheet { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.08); font-size: 13px; }
 .t-watch-sheet span { flex: 1; }
 .t-round { font-size: 13px; padding: 0 4px; }
+.t-top-controls { margin: 0 0 10px; justify-content: flex-start; }
+.panel-war:has(.bracket-scroll) { width: min(620px, calc(100% - 32px)); }
