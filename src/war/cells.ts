@@ -1,5 +1,5 @@
 import { geoArea, geoBounds, geoCentroid } from 'd3-geo';
-import { cellToLatLng, getHexagonAreaAvg, gridDisk, latLngToCell, polygonToCells, UNITS } from 'h3-js';
+import { cellToLatLng, getHexagonAreaAvg, getResolution, gridDisk, latLngToCell, polygonToCells, UNITS } from 'h3-js';
 import type { CountryFeature } from '../data/load';
 import type { LonLat } from '../types';
 import { CELL_HARD_MAX, CELL_TARGET, MAX_VISIBLE_RES, SMALL_MIN_CELLS, THEATER_FACTOR, THEATER_RATIO, TINY_DISK_K } from './config';
@@ -23,7 +23,23 @@ export interface Battlefield {
   theater: { side: 0 | 1 } | null;
   /** Lon/lat box of all cells (west may exceed east across the antimeridian). */
   box: [[number, number], [number, number]];
+  /** Alliance wars only: the members (side A's first, in picked order, then side B's). */
+  alliance?: AllianceInfo;
 }
+
+export interface AllianceInfo {
+  codes: string[];
+  /** Side (0 = A, 1 = B) per member. */
+  side: Uint8Array;
+  /** Capital cell per member; −1 when it is outside the battlefield. */
+  capital: Int32Array;
+  /** Starting member per cell. */
+  initialMember: Uint8Array;
+  /** Members cut down to the part nearest the enemy. */
+  cropped: boolean[];
+}
+
+export interface AllyInput { code: string; feature: CountryFeature; capital: LonLat }
 
 type Poly = number[][][];
 const polysOf = (f: CountryFeature): Poly[] => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates);
@@ -70,10 +86,10 @@ function countryCells(f: CountryFeature, res: number): string[] {
  * The `budget` cells of `big` nearest to `small`. Big's polygons are taken nearest-first until they hold enough
  * cells, so a far, huge mainland is only hexed when the nearer islands are too small (e.g. Kiribati vs USA → Hawaii, then mainland).
  */
-function theaterCells(big: CountryFeature, small: CountryFeature, res: number, budget: number): string[] {
-  const target = toVec(geoCentroid(small) as LonLat);
+function theaterCells(big: CountryFeature, targets: [number, number, number][], res: number, budget: number): string[] {
+  const near = (v: [number, number, number]) => Math.min(...targets.map((t) => dist(v, t)));
   const polys = polysOf(big)
-    .map((p) => ({ p, d: Math.min(...p[0].map((q) => dist(toVec(q as LonLat), target))) }))
+    .map((p) => ({ p, d: Math.min(...p[0].map((q) => near(toVec(q as LonLat)))) }))
     .sort((a, b) => a.d - b.d);
   const found = new Set<string>();
   for (const { p } of polys) {
@@ -81,7 +97,7 @@ function theaterCells(big: CountryFeature, small: CountryFeature, res: number, b
     if (found.size >= budget) break;
   }
   return [...found]
-    .map((c) => ({ c, d: dist(toVec(center(c)), target) }))
+    .map((c) => ({ c, d: near(toVec(center(c))) }))
     .sort((a, b) => a.d - b.d || (a.c < b.c ? -1 : 1))
     .slice(0, budget)
     .map((x) => x.c);
@@ -121,16 +137,38 @@ export function buildBattlefield(a: CountryFeature, b: CountryFeature, capA: Lon
   if (theaterSide === null && areas[bigSide] / getHexagonAreaAvg(res, UNITS.km2) > CELL_HARD_MAX) theaterSide = bigSide;
   if (theaterSide !== null) {
     budget = ratio > THEATER_RATIO ? THEATER_FACTOR * smallCells.length : CELL_HARD_MAX - smallCells.length;
-    bigCells = theaterCells(feats[bigSide], feats[smallSide], res, Math.min(budget, CELL_HARD_MAX - smallCells.length));
+    bigCells = theaterCells(feats[bigSide], [toVec(geoCentroid(feats[smallSide]) as LonLat)], res, Math.min(budget, CELL_HARD_MAX - smallCells.length));
   } else bigCells = countryCells(feats[bigSide], res);
 
-  // Merge: the small side keeps contested cells (its stand-in disk may overlap the other side), then sort for determinism.
-  const ownerOf = new Map<string, 0 | 1>();
-  for (const c of smallCells) ownerOf.set(c, smallSide);
-  for (const c of bigCells) if (!ownerOf.has(c)) ownerOf.set(c, bigSide);
-  const cells = [...ownerOf.keys()].sort();
+  const asm = assemble(
+    [
+      { cells: smallCells, member: smallSide },
+      { cells: bigCells, member: bigSide },
+    ],
+    Uint8Array.of(0, 1),
+    [capA, capB],
+    [theaterSide === 0, theaterSide === 1],
+  );
+  return {
+    ...asm.base,
+    capitalIdx: [asm.capital[0], asm.capital[1]],
+    theater: theaterSide === null ? null : { side: theaterSide },
+  };
+}
+
+interface Claim { cells: string[]; member: number }
+
+/**
+ * Builds the graph from each member's cells. Claims are merged in order and a contested cell stays with the first
+ * claim; then landing links connect every same-side group to the nearest enemy cell, and remaining groups are joined.
+ */
+function assemble(claims: Claim[], sideOf: Uint8Array, capitals: LonLat[], cropped: boolean[]) {
+  const memberOf = new Map<string, number>();
+  for (const { cells: cs, member } of claims) for (const c of cs) if (!memberOf.has(c)) memberOf.set(c, member);
+  const cells = [...memberOf.keys()].sort();
   const idx = new Map(cells.map((c, i) => [c, i]));
-  const initialOwner = Uint8Array.from(cells, (c) => ownerOf.get(c)!);
+  const initialMember = Uint8Array.from(cells, (c) => memberOf.get(c)!);
+  const initialOwner = Uint8Array.from(initialMember, (m) => sideOf[m]);
   const centers = cells.map(center);
   const vecs = centers.map(toVec);
 
@@ -172,23 +210,89 @@ export function buildBattlefield(a: CountryFeature, b: CountryFeature, capA: Lon
   // Join any remaining separate groups so the whole battlefield is one graph.
   for (let all = comps(false); all.length > 1; all = comps(false)) link(...nearestPair(all[0], all.slice(1).flat()));
 
-  const capIdx = (side: 0 | 1, cap: LonLat): number => {
-    const own = sideCells[side];
+  const res = cells.length ? getResolution(cells[0]) : 0;
+  const capIdx = (m: number, cap: LonLat): number => {
+    const own = cells.map((_, i) => i).filter((i) => initialMember[i] === m);
     const exact = idx.get(latLngToCell(cap[1], cap[0], res));
-    if (exact !== undefined && initialOwner[exact] === side) return exact;
-    if (theaterSide === side) return -1;
+    if (exact !== undefined && initialMember[exact] === m) return exact;
+    if (cropped[m]) return -1;
     const v = toVec(cap);
     return own.reduce((bi, i) => (dist(vecs[i], v) < dist(vecs[bi], v) ? i : bi), own[0]);
   };
 
   return {
-    res,
-    cells,
-    centers,
-    initialOwner,
-    neighbors: adj.map((s) => Int32Array.from([...s].sort((x, y) => x - y))),
-    capitalIdx: [capIdx(0, capA), capIdx(1, capB)],
-    theater: theaterSide === null ? null : { side: theaterSide },
-    box: geoBounds({ type: 'MultiPoint', coordinates: centers }) as [[number, number], [number, number]],
+    base: {
+      res,
+      cells,
+      centers,
+      initialOwner,
+      neighbors: adj.map((s) => Int32Array.from([...s].sort((x, y) => x - y))),
+      box: geoBounds({ type: 'MultiPoint', coordinates: centers }) as [[number, number], [number, number]],
+    },
+    initialMember,
+    capital: Int32Array.from(capitals, (cap, m) => capIdx(m, cap)),
+  };
+}
+
+/**
+ * A war of 1–3 countries per side (≥ 3 in all). The resolution is the one the smallest member would get against an
+ * equal opponent; every other member is cut to its cells nearest the enemy when it would not fit its share of the cap.
+ */
+export function buildAllianceBattlefield(sides: [AllyInput[], AllyInput[]]): Battlefield {
+  const members = [...sides[0], ...sides[1]];
+  if (new Set(members.map((m) => m.code)).size !== members.length) throw new Error('alliance: duplicate country');
+  if (sides.some((s) => s.length < 1 || s.length > 3) || members.length < 3) throw new Error('alliance: 1–3 per side, ≥3 in total');
+  const sideOf = Uint8Array.from(members, (_, m) => (m < sides[0].length ? 0 : 1));
+  const areas = members.map((m) => km2(m.feature));
+  const order = members.map((_, m) => m).sort((x, y) => areas[x] - areas[y] || x - y);
+  const smallest = order[0];
+
+  let res = pickRes(2 * areas[smallest]);
+  let smallCells = countryCells(members[smallest].feature, res);
+  while (smallCells.length < SMALL_MIN_CELLS && res < MAX_RES) smallCells = countryCells(members[smallest].feature, ++res);
+
+  const enemyTargets = [0, 1].map((s) =>
+    members.filter((_, m) => sideOf[m] !== s).map((m) => toVec(geoCentroid(m.feature) as LonLat)),
+  );
+  // Shares of the cell cap, smallest members first: a member that fits takes what it needs and leaves the rest to
+  // the bigger ones, so no member is cut unless the cap really runs out.
+  const hexKm2 = getHexagonAreaAvg(res, UNITS.km2);
+  const cropped = members.map(() => false);
+  const memberCells: string[][] = members.map(() => []);
+  memberCells[smallest] = smallCells;
+  let left = CELL_HARD_MAX - smallCells.length;
+  const rest = order.slice(1);
+  rest.forEach((m, k) => {
+    const share = Math.floor(left / (rest.length - k));
+    let cs = areas[m] / hexKm2 > 2 * share ? null : countryCells(members[m].feature, res);
+    if (!cs || cs.length > share) {
+      cropped[m] = true;
+      cs = theaterCells(members[m].feature, enemyTargets[sideOf[m]], res, share);
+    }
+    memberCells[m] = cs;
+    left -= cs.length;
+  });
+  // Too small to see at the finest visible resolution: a disk of cells around the country stands in for it.
+  memberCells.forEach((cs, m) => {
+    if (cs.length >= SMALL_MIN_CELLS) return;
+    const [lon, lat] = geoCentroid(members[m].feature);
+    memberCells[m] = [...new Set([...cs, ...gridDisk(latLngToCell(lat, lon, res), TINY_DISK_K)])];
+  });
+
+  const asm = assemble(
+    order.map((m) => ({ cells: memberCells[m], member: m })),
+    sideOf,
+    members.map((m) => m.capital),
+    cropped,
+  );
+  members.forEach((mem, m) => {
+    if (!asm.initialMember.includes(m)) throw new Error(`alliance: ${mem.code} has no cells`);
+  });
+  const firstCropped = cropped.indexOf(true);
+  return {
+    ...asm.base,
+    capitalIdx: [asm.capital[0], asm.capital[sides[0].length]],
+    theater: firstCropped < 0 ? null : { side: sideOf[firstCropped] as 0 | 1 },
+    alliance: { codes: members.map((m) => m.code), side: sideOf, capital: asm.capital, initialMember: asm.initialMember, cropped },
   };
 }
