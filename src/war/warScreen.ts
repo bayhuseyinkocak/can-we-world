@@ -11,7 +11,7 @@ import { createWarPlayer, type PlayerEvent } from './player';
 
 export type WarPhase = 'select' | 'loading' | 'fight' | 'result' | 'recording';
 
-export interface WarOverlayLike { paint(owner: Uint8Array, changed: number[] | null): void; detach(): void }
+export interface WarOverlayLike { paint(member: Uint8Array, changed: number[] | null): void; detach(): void }
 export interface WarGlobe {
   onFrame(cb: (dt: number) => void): () => void;
   onAfterRender(cb: () => void): () => void;
@@ -29,7 +29,7 @@ export interface WarDeps {
   pickCountry: (ll: LonLat) => string | null;
   build: (a: string, b: string) => Battlefield;
   estimate: (bf: Battlefield, pA: number) => number;
-  createOverlay: (bf: Battlefield, flags: [HTMLImageElement | null, HTMLImageElement | null]) => WarOverlayLike;
+  createOverlay: (bf: Battlefield, flags: (HTMLImageElement | null)[]) => WarOverlayLike;
   loadFlag: (code: string) => Promise<HTMLImageElement | null>;
   /** Starts a recorder for the globe canvas; null when the browser cannot record video. */
   startRecording: () => Recorder | null;

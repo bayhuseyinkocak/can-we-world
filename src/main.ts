@@ -51,7 +51,7 @@ async function start() {
     byCode: data.byCode,
     globe,
     hudCanvas,
-    createOverlay: (bf: ReturnType<typeof buildBattlefield>, flags: [HTMLImageElement | null, HTMLImageElement | null]) => new WarOverlay(globe.scene, bf, flags),
+    createOverlay: (bf: ReturnType<typeof buildBattlefield>, flags: (HTMLImageElement | null)[]) => new WarOverlay(globe.scene, bf, flags),
     loadFlag: (code: string) => getFlag(code).catch(() => null),
     startRecording: () => createRecorder(globe.canvas, sound.recordStream()),
     sound,

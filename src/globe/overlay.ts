@@ -8,9 +8,19 @@ const RADIUS = 1.002;
 const MAX_PX = 2048;
 const MARGIN_DEG = 1;
 
+/** A cell is on the front when a neighbour is held by a member of the other side (never between allies). */
+export function isFrontCell(i: number, neighbors: Int32Array[], member: ArrayLike<number>, sideOf: ArrayLike<number>): boolean {
+  const s = sideOf[member[i]];
+  for (const j of neighbors[i]) if (sideOf[member[j]] !== s) return true;
+  return false;
+}
+
+/** Fill colours for members without a flag image, by position within their side. */
+const FALLBACK = [['#d33', '#e85', '#c5a'], ['#36c', '#3aa', '#66d']];
+
 /**
  * The battlefield drawn on a partial sphere just above the globe, with its own canvas texture.
- * Both flags are fitted to the whole battlefield box, so a captured cell continues the winner's flag.
+ * Every member's flag is fitted to the whole battlefield box, so a captured cell continues the winner's flag.
  */
 export class WarOverlay {
   readonly mesh: Mesh<SphereGeometry, MeshBasicMaterial>;
@@ -22,12 +32,14 @@ export class WarOverlay {
   private north: number;
   private latSpan: number;
   private paths: Path2D[];
-  private flagRects: [Rect, Rect];
+  private flagRects: Rect[];
+  private sideOf: ArrayLike<number>;
+  private fallback: string[];
 
   constructor(
     private scene: { add(m: Mesh): void; remove(m: Mesh): void },
     private bf: Battlefield,
-    private flags: [HTMLImageElement | null, HTMLImageElement | null],
+    private flags: (HTMLImageElement | null)[],
   ) {
     const [[w, s], [e, n]] = bf.box;
     const span = (w > e ? e - w + 360 : e - w) + 2 * MARGIN_DEG;
@@ -54,13 +66,16 @@ export class WarOverlay {
       return p;
     });
     const box: Rect = { x: 0, y: 0, width: this.canvas.width, height: this.canvas.height };
-    this.flagRects = [0, 1].map((i) => coverFit({ w: flags[i]?.naturalWidth || 640, h: flags[i]?.naturalHeight || 480 }, box, FLAG_STRETCH)) as [Rect, Rect];
+    this.flagRects = flags.map((f) => coverFit({ w: f?.naturalWidth || 640, h: f?.naturalHeight || 480 }, box, FLAG_STRETCH));
+    this.sideOf = bf.alliance?.side ?? [0, 1];
+    const seen = [0, 0];
+    this.fallback = flags.map((_, m) => FALLBACK[this.sideOf[m]][seen[this.sideOf[m]]++ % 3]);
 
     const geo = new SphereGeometry(RADIUS, 96, 48, ((this.west + 180) / 360) * 2 * Math.PI, (this.span / 360) * 2 * Math.PI, ((90 - this.north) / 180) * Math.PI, (this.latSpan / 180) * Math.PI);
     this.mesh = new Mesh(geo, new MeshBasicMaterial({ map: this.texture, transparent: true, side: DoubleSide, depthWrite: false }));
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
-    this.paint(bf.initialOwner, null);
+    this.paint(bf.alliance?.initialMember ?? bf.initialOwner, null);
   }
 
   private toPx(lon: number, lat: number): [number, number] {
@@ -70,8 +85,8 @@ export class WarOverlay {
     return [(d / this.span) * this.canvas.width, ((this.north - lat) / this.latSpan) * this.canvas.height];
   }
 
-  /** Repaints the changed cells and their neighbours (null = everything). */
-  paint(owner: Uint8Array, changed: number[] | null) {
+  /** Repaints the changed cells and their neighbours (null = everything). `member` is the member per cell (on 1v1, the owner). */
+  paint(member: Uint8Array, changed: number[] | null) {
     const { ctx, bf } = this;
     let cells: Iterable<number>;
     if (changed === null) {
@@ -87,31 +102,26 @@ export class WarOverlay {
       cells = set;
     }
     const list = [...cells];
-    for (const i of list) this.fillCell(i, owner[i]);
+    for (const i of list) this.fillCell(i, member[i]);
     ctx.lineWidth = Math.max(0.6, this.canvas.width / 2048);
     ctx.strokeStyle = 'rgba(0,0,0,0.28)';
     for (const i of list) ctx.stroke(this.paths[i]);
     ctx.lineWidth = Math.max(1.5, this.canvas.width / 900);
     ctx.strokeStyle = 'rgba(255,214,102,0.95)';
-    for (const i of list) if (this.isFront(i, owner)) ctx.stroke(this.paths[i]);
+    for (const i of list) if (isFrontCell(i, this.bf.neighbors, member, this.sideOf)) ctx.stroke(this.paths[i]);
     this.texture.needsUpdate = true;
   }
 
-  private isFront(i: number, owner: Uint8Array) {
-    for (const j of this.bf.neighbors[i]) if (owner[j] !== owner[i]) return true;
-    return false;
-  }
-
-  private fillCell(i: number, side: number) {
+  private fillCell(i: number, m: number) {
     const { ctx } = this;
-    const img = this.flags[side];
+    const img = this.flags[m];
     ctx.save();
     ctx.clip(this.paths[i]);
     if (img) {
-      const r = this.flagRects[side];
+      const r = this.flagRects[m];
       ctx.drawImage(img, r.x, r.y, r.width, r.height);
     } else {
-      ctx.fillStyle = side === 0 ? '#d33' : '#36c';
+      ctx.fillStyle = this.fallback[m];
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
     ctx.restore();
