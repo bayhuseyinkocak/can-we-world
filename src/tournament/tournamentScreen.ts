@@ -9,6 +9,7 @@ import { pairShare, worldMax } from '../war/strength';
 import type { WarDeps } from '../war/warScreen';
 import { champion, drawBracket, nextMatch, roundKey, setResult, type Size, type Tournament } from './bracket';
 import { renderBracket, revealOrder } from './bracketView';
+import { drawBracketCanvas, tournamentVideoName } from './bracketCanvas';
 import { continentsWithAtLeast, fillRandom, pickContinent, pickRandom, pickStrongest } from './pick';
 import { resolveQuickRounds } from './quick';
 import { loadTournament, saveTournament } from './store';
@@ -70,7 +71,18 @@ export function mountTournamentScreen(deps: TournamentDeps) {
   let player: WarPlayer | null = null;
   const getPlayer = () => (player ??= deps.player(onPlayer));
 
+  const OUTRO_S = 5;
+  let video: { blob: Blob; name: string } | null = null;
+
   function onPlayer(e: PlayerEvent) {
+    if (e.type === 'recorded' || e.type === 'recordFailed') {
+      if (phase !== 'recording') return;
+      if (e.type === 'recorded') video = { blob: e.blob, name: tournamentVideoName(champion(tour!)!, new Date(), e.ext) };
+      else notice = t('recUnsupported');
+      phase = 'bracket';
+      render();
+      return;
+    }
     if (e.type !== 'result' || !watching || phase !== 'watch') return;
     if (!watching.replay) {
       tour = setResult(tour!, watching.r, watching.m, { winner: e.winner, tick: e.tick, reason: e.reason });
@@ -109,6 +121,64 @@ export function mountTournamentScreen(deps: TournamentDeps) {
     }
   }
 
+  /** Records the final again at 1×, then 5 s of the finished bracket. */
+  async function recordFinal() {
+    if (phase !== 'bracket' || !tour || !champion(tour)) return;
+    void deps.sound.unlock();
+    const r = tour.rounds.length - 1;
+    const { a, b, seed } = tour.rounds[r][0];
+    notice = '';
+    let bf: Battlefield;
+    try {
+      bf = battlefield(a!, b!);
+    } catch (e) {
+      console.error(e);
+      notice = t('warError');
+      render();
+      return;
+    }
+    const my = ++run;
+    phase = 'recording';
+    video = null;
+    render();
+    const codes = [...new Set(tour.rounds[0].flatMap((m) => [m.a!, m.b!]))];
+    const imgs = await Promise.all(codes.map((c) => deps.loadFlag(c)));
+    if (my !== run) return;
+    const flags = new Map(codes.map((c, i) => [c, imgs[i]]));
+    const snapshot = tour;
+    const res = await getPlayer().play(
+      { a: a!, b: b!, bf, pA: pA(a!, b!), seed },
+      {
+        record: true,
+        outro: { seconds: OUTRO_S, draw: (ctx, w, hh, p) => drawBracketCanvas(ctx, w, hh, snapshot, flags, name, p) },
+        onProgress: (p) => {
+          const bar = el?.querySelector('.rec-progress');
+          if (bar) bar.textContent = `${t('recRecording')} ● ${Math.round(p * 100)}%`;
+        },
+      },
+    );
+    if (res === 'unsupported' && my === run) {
+      phase = 'bracket';
+      notice = t('recUnsupported');
+      render();
+    }
+  }
+
+  function cancelRecording() {
+    run++;
+    getPlayer().cancelRecording();
+    phase = 'bracket';
+    render();
+  }
+
+  /** Runs inside the Share button's tap, so Chrome allows the share sheet. */
+  async function shareVideo() {
+    if (!video) return;
+    const how = await deps.deliver(video.blob, video.name);
+    if (how !== 'cancelled') notice = t(how === 'shared' ? 'recShared' : 'recSaved');
+    render();
+  }
+
   function backToBracket() {
     // The player keeps running in the background so the champion's anthem can finish; the next match stops it.
     watching = null;
@@ -125,6 +195,7 @@ export function mountTournamentScreen(deps: TournamentDeps) {
     chosen = [];
     source = null;
     sheet = null;
+    video = null;
     notice = '';
     phase = 'setup';
     render();
@@ -335,8 +406,13 @@ export function mountTournamentScreen(deps: TournamentDeps) {
       b.addEventListener('click', () => void startMatch(next.r, next.m, false));
       controls.push(b);
     }
-    if (champ) {
+    if (champ && video) {
+      const share = h('button', { class: 'rec-share primary', type: 'button' }, t('recShareSave'));
+      share.addEventListener('click', () => void shareVideo());
+      controls.push(share);
+    } else if (champ) {
       const rec = h('button', { class: 't-record primary', type: 'button' }, t('warRecord'));
+      rec.addEventListener('click', () => void recordFinal());
       controls.push(rec);
     }
     if (!revealing) {
@@ -414,11 +490,16 @@ export function mountTournamentScreen(deps: TournamentDeps) {
     el.dataset.phase = warPhase;
     el.dataset.tphase = phase;
     document.body.dataset.war = warPhase;
-    if (deps.hudCanvas) deps.hudCanvas.hidden = warPhase === 'select';
+    if (deps.hudCanvas) deps.hudCanvas.hidden = warPhase === 'select' || warPhase === 'recording';
     if (phase === 'setup') renderSetup(el);
     else if (phase === 'draw') renderDraw(el);
     else if (phase === 'preparing') renderPreparing(el);
     else if (phase === 'watch' || phase === 'result') renderWatch(el);
+    else if (phase === 'recording') {
+      const cancel = h('button', { class: 'rec-cancel', type: 'button' }, t('recCancel'));
+      cancel.addEventListener('click', cancelRecording);
+      el.replaceChildren(h('div', { class: 'war-controls' }, h('span', { class: 'rec-progress' }, `${t('recRecording')} ● 0%`), cancel));
+    }
     else renderBracketPhase(el);
   }
 
