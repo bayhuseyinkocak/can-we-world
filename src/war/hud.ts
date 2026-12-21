@@ -11,7 +11,13 @@ export interface HudState {
   seconds: number;
   /** 0..1 progress of the result animation. */
   resultT?: number;
+  /** Alliance wars: each side's member flags, drawn in place of the single flag. */
+  allies?: [AllyChip[], AllyChip[]];
+  /** A short message under the top bar (e.g. "Azerbaijan fell!"); `t` runs 0..1 over its life. */
+  banner?: { text: string; t: number };
 }
+
+export interface AllyChip { flag: HTMLImageElement | null; alive: boolean }
 
 const COLORS = { panel: 'rgba(6,18,31,0.78)', fg: '#e8eef6', muted: '#8aa0b8', a: '#ff6b5b', b: '#5ba8ff', accent: '#f5b942' };
 
@@ -47,13 +53,33 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, hud
   roundRect(ctx, x0, y0, barW, 11 * u, 2 * u);
   ctx.fillStyle = COLORS.panel;
   ctx.fill();
-  flag(ctx, hud.flags[0], x0 + 1.5 * u, y0 + 1.2 * u, fw, fh, COLORS.a);
-  flag(ctx, hud.flags[1], x0 + barW - 1.5 * u - fw, y0 + 1.2 * u, fw, fh, COLORS.b);
+  let nameL = x0 + 2.5 * u + fw, nameR = x0 + barW - 2.5 * u - fw;
+  if (hud.allies) {
+    const cw = fw * 0.8, ch = fh * 0.8, gap = 0.5 * u, cy = y0 + 1.2 * u + (fh - ch) / 2;
+    const chip = (c: AllyChip, x: number, color: string) => {
+      ctx.save();
+      if (!c.alive) ctx.globalAlpha = 0.35;
+      flag(ctx, c.flag, x, cy, cw, ch, color);
+      if (!c.alive) {
+        roundRect(ctx, x, cy, cw, ch, ch * 0.12);
+        ctx.fillStyle = 'rgba(120,120,120,0.6)';
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    hud.allies[0].forEach((c, k) => chip(c, x0 + 1.5 * u + k * (cw + gap), COLORS.a));
+    hud.allies[1].forEach((c, k) => chip(c, x0 + barW - 1.5 * u - cw - k * (cw + gap), COLORS.b));
+    nameL = x0 + 2.5 * u + hud.allies[0].length * (cw + gap) - gap;
+    nameR = x0 + barW - 2.5 * u - hud.allies[1].length * (cw + gap) + gap;
+  } else {
+    flag(ctx, hud.flags[0], x0 + 1.5 * u, y0 + 1.2 * u, fw, fh, COLORS.a);
+    flag(ctx, hud.flags[1], x0 + barW - 1.5 * u - fw, y0 + 1.2 * u, fw, fh, COLORS.b);
+  }
   ctx.fillStyle = COLORS.fg;
   ctx.textAlign = 'left';
-  ctx.fillText(hud.names[0], x0 + 2.5 * u + fw, y0 + 3.7 * u);
+  ctx.fillText(hud.names[0], nameL, y0 + 3.7 * u);
   ctx.textAlign = 'right';
-  ctx.fillText(hud.names[1], x0 + barW - 2.5 * u - fw, y0 + 3.7 * u);
+  ctx.fillText(hud.names[1], nameR, y0 + 3.7 * u);
   ctx.textAlign = 'center';
   ctx.fillStyle = COLORS.muted;
   ctx.font = `500 ${2.2 * u}px system-ui, -apple-system, Roboto, sans-serif`;
@@ -75,6 +101,22 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, hud
   ctx.fillText(`${Math.round(hud.share[0] * 100)}%`, bx + u, by + bh / 2);
   ctx.textAlign = 'right';
   ctx.fillText(`${Math.round(hud.share[1] * 100)}%`, bx + bw - u, by + bh / 2);
+
+  if (hud.banner) {
+    const bt = hud.banner.t;
+    const alpha = bt < 0.1 ? bt / 0.1 : bt > 0.8 ? Math.max(0, (1 - bt) / 0.2) : 1;
+    const bw2 = Math.min(w - 8 * u, 50 * u), bh2 = 6 * u, byy = y0 + 13 * u;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    roundRect(ctx, (w - bw2) / 2, byy, bw2, bh2, 1.5 * u);
+    ctx.fillStyle = COLORS.panel;
+    ctx.fill();
+    ctx.fillStyle = COLORS.accent;
+    ctx.textAlign = 'center';
+    ctx.font = `700 ${2.6 * u}px system-ui, -apple-system, Roboto, sans-serif`;
+    ctx.fillText(hud.banner.text, w / 2, byy + bh2 / 2);
+    ctx.restore();
+  }
 
   // Result banner.
   if (hud.phase === 'result' && hud.winner !== undefined) {
