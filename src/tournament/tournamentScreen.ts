@@ -106,6 +106,12 @@ export function mountTournamentScreen(deps: TournamentDeps) {
     } catch (e) {
       console.error(e);
       notice = t('warError');
+      if (!replay) {
+        // Same rule as in the quick rounds, so the tournament can go on: the stronger side goes through.
+        tour = setResult(tour, r, m, { winner: pA(a!, b!) >= 0.5 ? 0 : 1, tick: 0, reason: 'timeout' });
+        saveTournament(tour, storage);
+        void prebuildNext();
+      }
       render();
       return;
     }
@@ -166,7 +172,8 @@ export function mountTournamentScreen(deps: TournamentDeps) {
 
   function cancelRecording() {
     run++;
-    getPlayer().cancelRecording();
+    // stop(), not just cancelRecording(): the final must not keep running on the globe behind the bracket.
+    getPlayer().stop();
     phase = 'bracket';
     render();
   }
@@ -389,7 +396,7 @@ export function mountTournamentScreen(deps: TournamentDeps) {
       phase = 'setup';
       render();
     });
-    root.replaceChildren(h('h2', {}, t('warModeTournament')), renderBracket(tour!, { name }), h('div', { class: 'war-controls' }, back, redraw, ok));
+    root.replaceChildren(h('h2', {}, t('warModeTournament')), h('div', { class: 'war-controls t-top-controls' }, back, redraw, ok), renderBracket(tour!, { name }));
   }
 
   function renderPreparing(root: HTMLElement) {
@@ -423,10 +430,13 @@ export function mountTournamentScreen(deps: TournamentDeps) {
     const view = renderBracket(tour!, {
       name,
       hidden,
-      onMatch: (r, m) => {
-        sheet = { r, m };
-        render();
-      },
+      // No replays while the reveal runs: starting one would stop it half-way.
+      onMatch: revealing
+        ? undefined
+        : (r, m) => {
+            sheet = { r, m };
+            render();
+          },
     });
     if (next && !revealing) view.querySelector(`.bracket-match[data-r="${next.r}"][data-m="${next.m}"]`)?.classList.add('next');
     let sheetEl: HTMLElement | string = '';

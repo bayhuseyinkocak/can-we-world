@@ -174,3 +174,27 @@ describe('texture size (review fix 6)', () => {
     expect(pickTextureSize(4096, false)).toBe(4096);
   });
 });
+
+describe('tournament review fixes for the single war', () => {
+  test('a video that finishes after leaving the tab does not reopen the result', async () => {
+    let finish!: (b: Blob) => void;
+    const rec = { canvas: document.createElement('canvas'), ext: 'mp4' as const, frame: vi.fn(), stop: vi.fn(() => new Promise<Blob>((r) => (finish = r))), cancel: vi.fn() };
+    const { el, war, h, pick } = harness({ startRecording: () => rec });
+    const fly = async () => { await tick(); h.fitResolve.splice(0).forEach((r) => r()); await tick(); };
+    await pick(0, 'turk', 'tr');
+    await pick(1, 'greece', 'gr');
+    el.querySelector<HTMLButtonElement>('.war-start')!.click();
+    await fly();
+    for (let i = 0; i < 3000 && war.phase() !== 'result'; i++) h.frame?.(0.1);
+    el.querySelector<HTMLButtonElement>('.war-record')!.click();
+    await fly();
+    for (let i = 0; i < 3000 && !rec.stop.mock.calls.length; i++) { h.frame?.(0.1); h.after?.(); await Promise.resolve(); }
+    expect(rec.stop).toHaveBeenCalled();
+    war.leave();
+    finish(new Blob(['v']));
+    await tick();
+    war.mount(el);
+    expect(war.phase()).toBe('select');
+    expect(el.querySelector('.rec-share')).toBeNull();
+  });
+});

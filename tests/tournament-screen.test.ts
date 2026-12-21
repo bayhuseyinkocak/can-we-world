@@ -244,3 +244,51 @@ describe('tournament watching, replay and champion', () => {
     expect(h2.q('.t-next')!.textContent).toBe('Weiter: Halbfinale');
   });
 });
+
+describe('review fixes', () => {
+  test('matches cannot be opened while the reveal is running, so it always finishes (review I-1)', async () => {
+    const h = harness({ revealMs: 5 });
+    await h.click('.t-size[data-n="16"]');
+    await h.click('.t-src[data-src="random"]');
+    await h.click('.t-draw');
+    await h.click('.t-confirm');
+    for (let i = 0; i < 20 && h.screen.phase() !== 'bracket'; i++) await tick();
+    await new Promise((r) => setTimeout(r, 12));
+    const decided = h.q('.bracket-match.decided');
+    expect(decided).not.toBeNull();
+    decided!.click();
+    await tick();
+    expect(h.q('.t-watch')).toBeNull();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(h.el.querySelectorAll('.bracket-match.decided')).toHaveLength(12);
+    expect(h.q('.t-next')).not.toBeNull();
+  });
+
+  test('a watched match whose battlefield cannot be built goes to the stronger side (review I-2)', async () => {
+    const h = harness();
+    await toBracket(h);
+    const t = h.screen.tournament()!;
+    h.screen.leave();
+    const h2 = harness({ build: vi.fn(() => { throw new Error('no battlefield'); }), storage: h.storage });
+    await h2.click('.t-next');
+    expect(h2.q('.war-notice')!.textContent).toBe('Could not prepare this war. Try another pair.');
+    const semi = h2.screen.tournament()!.rounds[1][0];
+    const { pairShare, worldMax } = await import('../src/war/strength');
+    const pA = pairShare(strength[semi.a!], strength[semi.b!], worldMax(strength));
+    expect(semi.winner).toBe(pA >= 0.5 ? 0 : 1);
+    expect(semi.reason).toBe('timeout');
+    expect(semi.tick).toBe(0);
+    expect(JSON.parse(h.storage.getItem(TOURNAMENT_KEY)!).rounds[1][0].winner).toBe(semi.winner);
+    expect(t.rounds[1][0].winner).toBeNull();
+  });
+
+  test('the draw screen puts its buttons above the bracket (review minor 6)', async () => {
+    const h = harness();
+    await h.click('.t-size[data-n="16"]');
+    await h.click('.t-src[data-src="random"]');
+    await h.click('.t-draw');
+    const confirm = h.q('.t-confirm')!;
+    const bracket = h.q('.bracket-scroll')!;
+    expect(confirm.compareDocumentPosition(bracket) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

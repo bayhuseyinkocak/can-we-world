@@ -79,3 +79,22 @@ test('Save video records the final with a 5 s bracket outro and shares it with t
   const code = champ.winner === 0 ? champ.a : champ.b;
   expect(h.deps.deliver).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(new RegExp(`^can-we-world-turnuva-${code}-\\d{8}\\.mp4$`)));
 });
+
+test('cancelling the champion recording stops the final on the globe (review I-3)', async () => {
+  const rec = { canvas: document.createElement('canvas'), ext: 'mp4' as const, frame: vi.fn(), stop: vi.fn(() => Promise.resolve(new Blob(['v']))), cancel: vi.fn() };
+  const h = harness();
+  h.startRecording.mockReturnValue(rec);
+  await toBracket(h);
+  for (let i = 0; i < 4 && h.q('.t-next'); i++) {
+    await h.click('.t-next');
+    await h.playOut('watch');
+    await h.click('.t-back');
+  }
+  await h.click('.t-record');
+  h.frames(5);
+  await h.click('.rec-cancel');
+  expect(h.screen.phase()).toBe('bracket');
+  expect(rec.cancel).toHaveBeenCalled();
+  expect(h.g.frames.size).toBe(0);
+  expect(h.overlay.detach).toHaveBeenCalled();
+});

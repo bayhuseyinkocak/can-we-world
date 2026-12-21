@@ -99,6 +99,8 @@ export function mountWarScreen(deps: WarDeps) {
     } else if (e.type === 'result') {
       if (phase === 'fight') phase = 'result';
     } else {
+      // A video that finishes after the user left or cancelled belongs to nobody.
+      if (phase !== 'recording') return;
       phase = 'result';
       if (e.type === 'recorded') {
         const [a, b] = slots as [string, string];
